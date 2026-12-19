@@ -7,7 +7,7 @@
 - **公开源码仓库**：<https://github.com/Hsisyphus/Review-Card>（默认分支 `main`）。本文件随源码版本管理。
 - **Obsidian 插件**：显示名 `ReviewCard`，ID `review-card`，版本 `1.1.2`，简体中文界面。是面向桌面端与移动端设计的本地优先插件，运行时零第三方依赖、无网络请求。
 - **许可证**：MIT（见 `LICENSE`），作者 `Hsisyphus`。
-- **发布**：GitHub Release tag `1.1.2`（历史 `1.1.1`、`1.1.0`）附带 `main.js`、`manifest.json`、`styles.css`。Obsidian Community Directory 已创建草稿条目 `review-card` 并提交审核；分类为 Flashcards（主）、Review、Research。提交/发布状态以 <https://community.obsidian.md> 条目为准，不能写成已上架直到页面公开。发布新版本只需创建新的 GitHub Release（tag 必须等于 `manifest.json` 的 `version`）。
+- **发布**：GitHub Release tag `1.1.2`（历史 `1.1.1`、`1.1.0`）附带 `main.js`、`manifest.json`、`styles.css`。Obsidian Community Directory 已发布上架：<https://community.obsidian.md/plugins/review-card>；分类为 Flashcards（主）、Review、Research；GitHub topics 已扩展至15个搜索词。当前版本以目录页面为准。发布新版本只需创建新的 GitHub Release（tag 必须等于 `manifest.json` 的 `version`）。
 
 ## 1. 本地插件：概念、开发与约束
 
@@ -129,6 +129,6 @@ Review-Card/                        # 仓库根（ReviewCard 项目）
 - 插件显示名：`ReviewCard`（manifest 必须 Basic Latin，不能用中文显示名）；界面仍为简体中文。
 - 英文简介：`Schedule note reviews with spaced repetition and due-date reminders.`
 - 类型：免费、无付款、无账号、无网络。静态展示的截图来自验证临时数据。
-- 状态以 <https://community.obsidian.md> 的 ReviewCard 条目为准；如果尚未完成账号登录/授权，记录为待提交或审核中，不写成已上架。
+- 状态以 <https://community.obsidian.md/plugins/review-card> 为准。当前已公开；自动审查中仍可能显示警告（README 英文比例、设置声明式 API 建议），警告不阻止上架，发布新版本后目录会重新扫描。
 
 > 本文件按约定命名为 `AGENT.md`（单数）。如接入只识别 `AGENTS.md`（复数）的工具，可由维护者统一改名或提供入口。

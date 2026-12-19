@@ -9,7 +9,7 @@
 | 插件名称 | **ReviewCard** |
 | 插件 ID | **`review-card`** |
 | 最低 Obsidian 版本 | **`1.7.2`**（`manifest.json` 中 `minAppVersion`，与所用 `Workspace.revealLeaf` API 一致；实机验证环境为 `1.15.1`） |
-| 是否发布到社区插件市场 | **准备提交，尚未上架**。已准备公开 GitHub 仓库、带附件的 Release 与 MIT 许可证，符合提交要求；仍需维护者在 community.obsidian.md 用 Obsidian 账号登录后提交。当前可手动复制 `manifest.json` / `main.js` / `styles.css` 到 `.obsidian/plugins/review-card/` 本地安装 |
+| 是否发布到社区插件市场 | **是，已发布上架**。目录：<https://community.obsidian.md/plugins/review-card>；分类标签 Flashcards（主）、Review、Research；可通过目录 Add to Obsidian 或在社区插件浏览器搜索 ReviewCard 安装，也可从 GitHub Release 手动安装 |
 | 界面语言 | **中文（简体）** |
 | 版本 | `1.1.2` |
 | 作者 | `Hsisyphus` |
@@ -98,7 +98,7 @@
 - 项目根：仓库根目录（<https://github.com/Hsisyphus/Review-Card>）
 - **完整目录结构、`manifest.json`、`src/main.ts`、`styles.css`、`README.md`、`SPEC.md`、测试、构建脚本、文档截图全部在该目录中**（目录树见 README 第 6 节）。
 - 可直接安装的构建产物：根目录 `main.js`、`manifest.json`、`styles.css`。
-- 发布仓库：<https://github.com/Hsisyphus/Review-Card>；GitHub Release 提供 `main.js` / `manifest.json` / `styles.css`。Obsidian Community Directory 提交资料已备齐，仍需维护者账号登录完成网站提交（尚未上架）。安装步骤与使用说明见 [README.md](README.md)。
+- 发布仓库：<https://github.com/Hsisyphus/Review-Card>；GitHub Release 提供 `main.js` / `manifest.json` / `styles.css`。Obsidian Community Directory 已上架：<https://community.obsidian.md/plugins/review-card>（Flashcards / Review / Research）。安装步骤与使用说明见 [README.md](README.md)。
 - 验收用临时笔记与测试数据已清理，未改动任何真实笔记；最终插件留有空白记录，等待首次真实使用。
 
 ## 六、验收标准对照

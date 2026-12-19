@@ -58,7 +58,7 @@
 
 #### 从 Obsidian 社区目录安装
 
-插件已按 [Obsidian Community Directory](https://community.obsidian.md/plugins) 的提交要求准备好公开源码、MIT 许可证、中文 README 与带完整附件的 Release。社区目录提交需要在目录网站用 Obsidian 账号登录、关联 GitHub 并点击 Submit，目前该账号步骤尚待维护者完成；因此**当前还不能在 Obsidian 的社区插件浏览器中搜索安装**。待审核通过后，可在「设置 → 第三方插件 → 社区插件 → 浏览」搜索 **ReviewCard** 安装。
+ReviewCard 已发布到 [Obsidian Community Directory](https://community.obsidian.md/plugins/review-card)，可在目录页面点击 **Add to Obsidian**，或在 Obsidian 中打开「设置 → 第三方插件 → 社区插件 → 浏览」搜索 **ReviewCard** 安装。目录同步新版本可能有延迟，也可以直接从 [GitHub Release](https://github.com/Hsisyphus/Review-Card/releases/latest) 手动安装。目录分类标签：**Flashcards / Review / Research**。
 
 #### 从源码构建
 
