@@ -18,8 +18,8 @@
 
 **ReviewCard** 是一个本地优先的 Obsidian 插件：学完一篇笔记后打卡，插件按遗忘曲线安排下次复习，到期时在应用内提醒，并在右侧边栏的「复习总览」里展示现在与未来需要复习的笔记。
 
-- 版本：`1.1.1`　插件 ID：`review-card`　作者：`Hsisyphus`　许可证：MIT
-- 最低 Obsidian：`1.5.0`；`isDesktopOnly: false`
+- 版本：`1.1.2`　插件 ID：`review-card`　作者：`Hsisyphus`　许可证：MIT
+- 最低 Obsidian：`1.7.2`；`isDesktopOnly: false`
 - 仓库：<https://github.com/Hsisyphus/Review-Card>
 - 实机验证：Windows 桌面端 Obsidian `1.15.1` + Blue Topaz 主题；移动端尚未实机验证
 
@@ -267,6 +267,7 @@ npm run dev          # 监听 src/ 重新构建（开发用）
 
 ### 更新记录
 
+- **1.1.2**：将最低 Obsidian 版本提升为 `1.7.2`，与实现使用的 `Workspace.revealLeaf` API 的最低版本一致；包含 1.1.1 的英文 README 与 CSS 兼容性修正，作为社区目录提交版本。
 - **1.1.1**：补充公开英文 README、优化社区目录搜索描述与分类标签；修复 `column-gap` 的 Obsidian 兼容性提示。
 - **1.1.0**：功能区日历勾按钮改为打开「复习总览」，不再触发当前笔记打卡；总览改名并增强为当前到期卡片 + 按日期分组的未来复习安排；新增 `groupCardsByDueDate` 单元测试；完善公开版本元数据与 MIT 许可证。
 - **1.0.0**：学习打卡、遗忘曲线排期、三档评分、每日到期提醒、稍后提醒、侧栏、统计与热力图、设置页。
