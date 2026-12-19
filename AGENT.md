@@ -5,9 +5,9 @@
 ## 0. 项目现状
 
 - **公开源码仓库**：<https://github.com/Hsisyphus/Review-Card>（默认分支 `main`）。本文件随源码版本管理。
-- **Obsidian 插件**：显示名 `ReviewCard`，ID `review-card`，版本 `1.1.0`，简体中文界面。是面向桌面端与移动端设计的本地优先插件，运行时零第三方依赖、无网络请求。
+- **Obsidian 插件**：显示名 `ReviewCard`，ID `review-card`，版本 `1.1.1`，简体中文界面。是面向桌面端与移动端设计的本地优先插件，运行时零第三方依赖、无网络请求。
 - **许可证**：MIT（见 `LICENSE`），作者 `Hsisyphus`。
-- **发布**：GitHub Release tag `1.1.0` 附带 `main.js`、`manifest.json`、`styles.css`。Obsidian Community Directory 的提交需要维护者用 Obsidian 账号登录 <https://community.obsidian.md> 并关联 GitHub 后点击 Submit；如果未完成，文档必须写“待提交/审核中”，不能写成已上架。目录提交后的状态以 <https://community.obsidian.md> 条目为准；上架后发布新版本只需创建新的 GitHub Release（tag 必须等于 `manifest.json` 的 `version`）。
+- **发布**：GitHub Release tag `1.1.1`（历史 `1.1.0`）附带 `main.js`、`manifest.json`、`styles.css`。Obsidian Community Directory 已创建草稿条目 `review-card` 并提交审核；分类为 Flashcards（主）、Review、Research。提交/发布状态以 <https://community.obsidian.md> 条目为准，不能写成已上架直到页面公开。发布新版本只需创建新的 GitHub Release（tag 必须等于 `manifest.json` 的 `version`）。
 
 ## 1. 本地插件：概念、开发与约束
 
@@ -85,7 +85,7 @@ Review-Card/                        # 仓库根（ReviewCard 项目）
 ├─ README.md                     # 中文说明；开头有英文摘要，含安装、使用、隐私、测试
 ├─ SPEC.md                       # 按需求模板逐项填写的规格与验收对照
 ├─ LICENSE                       # MIT（GitHub 需识别为 MIT）
-├─ manifest.json                 # id=review-card, name=ReviewCard, version=1.1.0, isDesktopOnly=false
+├─ manifest.json                 # id=review-card, name=ReviewCard, version=1.1.1, isDesktopOnly=false
 ├─ main.js                       # src/ 经 esbuild 生成（提交；勿手改；安装需要）
 ├─ styles.css                    # 手写源文件，也是安装产物
 ├─ versions.json                 # 插件版本 → 最低 Obsidian 版本映射
@@ -96,8 +96,8 @@ Review-Card/                        # 仓库根（ReviewCard 项目）
 ├─ docs/screenshots/             # 用临时验收数据截取的界面图（README 引用）
 │   overview-now.webp / overview-future.webp
 ├─ dist/                         # 版本化交付归档（可重新生成）
-│   review-card-1.1.0-install.zip（3 个安装文件）
-│   review-card-1.1.0-source.zip（源码+测试+文档）
+│   review-card-1.1.1-install.zip（3 个安装文件）
+│   review-card-1.1.1-source.zip（源码+测试+文档）
 ├─ src/                          # 见 1.3
 └─ tests/                        # vitest 纯逻辑测试，5 文件 47 项
     scheduler(11), settings(17), reminder(5), stats(9), normalize(5)
@@ -106,11 +106,11 @@ Review-Card/                        # 仓库根（ReviewCard 项目）
 - `node_modules/` 仅本地安装依赖，不提交。
 - `main.js` 与 `styles.css` 在根目录是有意保留的安装产物（Release 的 GitHub 自动源码 zip 也会包含它们，但 Obsidian 实际下载的是 Release 附件里的三个文件，不是源码 zip）。`dist/*.zip` 是手动生成的交付归档，改版后要重建，不要拿旧 zip 当新版。
 - `docs/screenshots/` 只含验收时的合成测试笔记截图，不含真实用户笔记；不要加入真实用户数据或带个人内容的截图。
-- 历史：1.0.0 为初版；1.1.0 功能区按钮改打开复习总览并新增未来按日分组。Git 历史与 Release 保留版本。
+- 历史：1.0.0 为初版；1.1.0 功能区按钮改打开复习总览并新增未来按日分组；1.1.1 修正 Obsidian 自动审查的 README 英文与 CSS 兼容性提示，作为社区目录首版发布。Git 历史与 Release 保留版本。
 
 ## 3. 远程仓库、发布与 Obsidian 社区目录
 
-当前远程：`origin` → <https://github.com/Hsisyphus/Review-Card>（public，默认分支 `main`）。已推送初始提交与 tag `1.1.0`。
+当前远程：`origin` → <https://github.com/Hsisyphus/Review-Card>（public，默认分支 `main`）。已推送提交与 tag `1.1.0`、`1.1.1`。
 
 ### 3.1 后续更新流程
 

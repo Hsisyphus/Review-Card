@@ -1,6 +1,6 @@
 {
   "name": "review-card",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "ReviewCard — 在 Obsidian 中按遗忘曲线安排笔记复习",
   "license": "MIT",

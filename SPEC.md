@@ -1,6 +1,6 @@
 # ReviewCard — 需求决议与实现对照
 
-> 用户给出的需求模板中所有括号空项均已在 v1.1.0 中选定并实现；本文是填写后的规格。实现代码见 `src/`，使用说明见 [README.md](README.md)。
+> 用户给出的需求模板中所有括号空项均已在 v1.1.1 中选定并实现；本文是填写后的规格。实现代码见 `src/`，使用说明见 [README.md](README.md)。
 
 ## 一、插件基本信息
 
@@ -11,7 +11,7 @@
 | 最低 Obsidian 版本 | **`1.5.0`**（`manifest.json` 中 `minAppVersion`；实机验证环境为 `1.15.1`） |
 | 是否发布到社区插件市场 | **准备提交，尚未上架**。已准备公开 GitHub 仓库、带附件的 Release 与 MIT 许可证，符合提交要求；仍需维护者在 community.obsidian.md 用 Obsidian 账号登录后提交。当前可手动复制 `manifest.json` / `main.js` / `styles.css` 到 `.obsidian/plugins/review-card/` 本地安装 |
 | 界面语言 | **中文（简体）** |
-| 版本 | `1.1.0` |
+| 版本 | `1.1.1` |
 | 作者 | `Hsisyphus` |
 
 ## 二、核心功能需求
