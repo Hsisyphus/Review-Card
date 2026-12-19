@@ -1,0 +1,34 @@
+{
+  "name": "review-card",
+  "version": "1.1.0",
+  "private": true,
+  "description": "ReviewCard — 在 Obsidian 中按遗忘曲线安排笔记复习",
+  "license": "MIT",
+  "author": "Hsisyphus",
+  "homepage": "https://github.com/Hsisyphus/wsl-oslab#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Hsisyphus/wsl-oslab.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Hsisyphus/wsl-oslab/issues"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "npm run typecheck && node esbuild.config.mjs production",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-obsidianmd": "^0.6.0",
+    "obsidian": "^1.16.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

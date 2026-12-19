@@ -1,0 +1,8 @@
+node_modules/
+coverage/
+*.log
+.DS_Store
+
+# 真实 Obsidian 库配置与用户复习数据，绝不提交或推到远程
+.obsidian/
+data.json
