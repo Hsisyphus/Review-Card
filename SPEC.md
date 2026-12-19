@@ -1,6 +1,6 @@
 # ReviewCard — 需求决议与实现对照
 
-> 用户给出的需求模板中所有括号空项均已在 v1.1.2 中选定并实现；本文是填写后的规格。实现代码见 `src/`，使用说明见 [README.md](README.md)。
+> 用户给出的需求模板中所有括号空项均已在 v1.1.3 中选定并实现；本文是填写后的规格。实现代码见 `src/`，使用说明见 [README.md](README.md)。
 
 ## 一、插件基本信息
 
@@ -11,7 +11,7 @@
 | 最低 Obsidian 版本 | **`1.7.2`**（`manifest.json` 中 `minAppVersion`，与所用 `Workspace.revealLeaf` API 一致；实机验证环境为 `1.15.1`） |
 | 是否发布到社区插件市场 | **是，已发布上架**。目录：<https://community.obsidian.md/plugins/review-card>；分类标签 Flashcards（主）、Review、Research；可通过目录 Add to Obsidian 或在社区插件浏览器搜索 ReviewCard 安装，也可从 GitHub Release 手动安装 |
 | 界面语言 | **中文（简体）** |
-| 版本 | `1.1.2` |
+| 版本 | `1.1.3` |
 | 作者 | `Hsisyphus` |
 
 ## 二、核心功能需求
