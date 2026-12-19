@@ -5,13 +5,13 @@
   "description": "ReviewCard — 在 Obsidian 中按遗忘曲线安排笔记复习",
   "license": "MIT",
   "author": "Hsisyphus",
-  "homepage": "https://github.com/Hsisyphus/wsl-oslab#readme",
+  "homepage": "https://github.com/Hsisyphus/Review-Card#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Hsisyphus/wsl-oslab.git"
+    "url": "git+https://github.com/Hsisyphus/Review-Card.git"
   },
   "bugs": {
-    "url": "https://github.com/Hsisyphus/wsl-oslab/issues"
+    "url": "https://github.com/Hsisyphus/Review-Card/issues"
   },
   "type": "module",
   "scripts": {

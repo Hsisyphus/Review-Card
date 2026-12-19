@@ -4,7 +4,7 @@
 
 ## 0. 项目现状
 
-- **公开源码仓库**：<https://github.com/Hsisyphus/wsl-oslab>（默认分支 `main`）。本文件随源码版本管理。
+- **公开源码仓库**：<https://github.com/Hsisyphus/Review-Card>（默认分支 `main`）。本文件随源码版本管理。
 - **Obsidian 插件**：显示名 `ReviewCard`，ID `review-card`，版本 `1.1.0`，简体中文界面。是面向桌面端与移动端设计的本地优先插件，运行时零第三方依赖、无网络请求。
 - **许可证**：MIT（见 `LICENSE`），作者 `Hsisyphus`。
 - **发布**：GitHub Release tag `1.1.0` 附带 `main.js`、`manifest.json`、`styles.css`。Obsidian Community Directory 的提交需要维护者用 Obsidian 账号登录 <https://community.obsidian.md> 并关联 GitHub 后点击 Submit；如果未完成，文档必须写“待提交/审核中”，不能写成已上架。目录提交后的状态以 <https://community.obsidian.md> 条目为准；上架后发布新版本只需创建新的 GitHub Release（tag 必须等于 `manifest.json` 的 `version`）。
@@ -80,7 +80,7 @@ src/main.ts   Plugin 生命周期、功能区图标、命令、文件右键入�
 ## 2. 仓库大体结构
 
 ```text
-wsl-oslab/                        # 仓库根（ReviewCard 项目）
+Review-Card/                        # 仓库根（ReviewCard 项目）
 ├─ AGENT.md                      # 本文件：给协作者/代理的指南
 ├─ README.md                     # 中文说明；开头有英文摘要，含安装、使用、隐私、测试
 ├─ SPEC.md                       # 按需求模板逐项填写的规格与验收对照
@@ -110,7 +110,7 @@ wsl-oslab/                        # 仓库根（ReviewCard 项目）
 
 ## 3. 远程仓库、发布与 Obsidian 社区目录
 
-当前远程：`origin` → <https://github.com/Hsisyphus/wsl-oslab>（public，默认分支 `main`）。已推送初始提交与 tag `1.1.0`。
+当前远程：`origin` → <https://github.com/Hsisyphus/Review-Card>（public，默认分支 `main`）。已推送初始提交与 tag `1.1.0`。
 
 ### 3.1 后续更新流程
 
@@ -118,9 +118,9 @@ wsl-oslab/                        # 仓库根（ReviewCard 项目）
 2. 跑 `npm test`、`npm run typecheck`、`npm run build`；确认 `main.js` 已更新。
 3. 若要发版：同步提升 `manifest.json`、`package.json`（lock 同步）、`versions.json`，更新 README 的更新记录/截图中过期描述；用语义化版本 `x.y.z`。
 4. 提交并推送 `main`；创建 GitHub Release，**tag 必须精确等于 manifest 的 `version`（例如 `1.2.0`，不要加 `v` 前缀）**，Release 附件必须是新构建的 `main.js`、`manifest.json`、`styles.css`（styles 可选但本插件需要）：
-   - 可以用 GitHub REST API：`POST /repos/Hsisyphus/wsl-oslab/releases` → 上传附件到 `uploads.github.com/repos/.../releases/{id}/assets?name=...`；或 GitHub 网页手动上传。附件要是根目录构建文件，不是 extra zip。
+   - 可以用 GitHub REST API：`POST /repos/Hsisyphus/Review-Card/releases` → 上传附件到 `uploads.github.com/repos/.../releases/{id}/assets?name=...`；或 GitHub 网页手动上传。附件要是根目录构建文件，不是 extra zip。
    - tag 与 manifest version 相同；Release 是公开的（不要 draft）。历史 tag 属于已发布版本，不要移动/覆盖。若 Release 已发布后需修，发新版本。
-5. Obsidian 社区目录（2026 年现行流程）：访问 <https://community.obsidian.md>，用 **Obsidian 账号**登录 → 在 Profile/设置里 Connect GitHub 账号（Hsisyphus）→ **Plugins → New plugin**，填仓库 URL `https://github.com/Hsisyphus/wsl-oslab` 并同意 Developer policies → Submit。提交后自动审核 manifest、Release 附件、源码、构建可复现性。**不是**旧式给 `obsidianmd/obsidian-releases` 提 PR 的流程。提交/审核/发布页面操作需用户账号；AI 不要声称已获批准，只有目录显示 Published 才算正式上架。上架后，新版本只需发布新的 GitHub Release，目录会扫描更新。
+5. Obsidian 社区目录（2026 年现行流程）：访问 <https://community.obsidian.md>，用 **Obsidian 账号**登录 → 在 Profile/设置里 Connect GitHub 账号（Hsisyphus）→ **Plugins → New plugin**，填仓库 URL `https://github.com/Hsisyphus/Review-Card` 并同意 Developer policies → Submit。提交后自动审核 manifest、Release 附件、源码、构建可复现性。**不是**旧式给 `obsidianmd/obsidian-releases` 提 PR 的流程。提交/审核/发布页面操作需用户账号；AI 不要声称已获批准，只有目录显示 Published 才算正式上架。上架后，新版本只需发布新的 GitHub Release，目录会扫描更新。
 6. 发布前检查（Obsidian 自动审阅关注）：README 与 LICENSE 在根目录；manifest 的 `id/name/version/description/author/minAppVersion/isDesktopOnly` 合法；tag 与 version 一致且有 `main.js`、`manifest.json`、`styles.css` 附件；运行时代码与仓库源码及构建脚本匹配（`npm run build` 可复现 `main.js`）；无遥测、无网络、无混淆、无动态代码、无未披露库外访问；不要设置 `fundingUrl`（未接受赞助）；README 首屏和功能截图保持真实准确。
 7. 凭据只在本机认证流程中使用，绝不写进仓库/README/命令日志；提交身份用 GitHub noreply 地址，避免暴露私人邮箱。仓库为 public 后不要 force-push 重写已发布历史。
 

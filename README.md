@@ -6,7 +6,7 @@ English summary: ReviewCard is a local-first Obsidian plugin for spaced-repetiti
 
 - 版本：`1.1.0`　插件 ID：`review-card`　作者：`Hsisyphus`　许可证：MIT
 - 最低 Obsidian：`1.5.0`；`isDesktopOnly: false`
-- 仓库：<https://github.com/Hsisyphus/wsl-oslab>
+- 仓库：<https://github.com/Hsisyphus/Review-Card>
 - 实机验证：Windows 桌面端 Obsidian `1.15.1` + Blue Topaz 主题；移动端尚未实机验证
 
 ![ReviewCard 复习总览：现在要复习与未来复习安排](docs/screenshots/overview-now.webp)
@@ -26,7 +26,7 @@ English summary: ReviewCard is a local-first Obsidian plugin for spaced-repetiti
 
 ### 从 GitHub Release 手动安装（本地安装）
 
-1. 打开 [最新 Release](https://github.com/Hsisyphus/wsl-oslab/releases/latest)。
+1. 打开 [最新 Release](https://github.com/Hsisyphus/Review-Card/releases/latest)。
 2. 下载 `main.js`、`manifest.json`、`styles.css` 三个附件。
 3. 在目标库根目录创建 `.obsidian/plugins/review-card/`，把三个文件放入：
 
@@ -49,8 +49,8 @@ English summary: ReviewCard is a local-first Obsidian plugin for spaced-repetiti
 ### 从源码构建
 
 ```powershell
-git clone https://github.com/Hsisyphus/wsl-oslab.git
-cd wsl-oslab
+git clone https://github.com/Hsisyphus/Review-Card.git
+cd Review-Card
 npm ci
 npm test
 npm run build
@@ -192,7 +192,7 @@ lastRating      = "learned"
 ## 项目结构
 
 ```text
-wsl-oslab/
+Review-Card/
 ├── AGENT.md                    # 给后续 AI / 协作者的仓库约定
 ├── README.md
 ├── SPEC.md                     # 按需求模板逐项填写的规格与验收对照

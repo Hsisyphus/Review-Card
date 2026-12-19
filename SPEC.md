@@ -95,10 +95,10 @@
 
 已一次性完整交付，非分步：
 
-- 项目根：仓库根目录（<https://github.com/Hsisyphus/wsl-oslab>）
+- 项目根：仓库根目录（<https://github.com/Hsisyphus/Review-Card>）
 - **完整目录结构、`manifest.json`、`src/main.ts`、`styles.css`、`README.md`、`SPEC.md`、测试、构建脚本、文档截图全部在该目录中**（目录树见 README 第 6 节）。
 - 可直接安装的构建产物：根目录 `main.js`、`manifest.json`、`styles.css`。
-- 发布仓库：<https://github.com/Hsisyphus/wsl-oslab>；GitHub Release 提供 `main.js` / `manifest.json` / `styles.css`。Obsidian Community Directory 提交资料已备齐，仍需维护者账号登录完成网站提交（尚未上架）。安装步骤与使用说明见 [README.md](README.md)。
+- 发布仓库：<https://github.com/Hsisyphus/Review-Card>；GitHub Release 提供 `main.js` / `manifest.json` / `styles.css`。Obsidian Community Directory 提交资料已备齐，仍需维护者账号登录完成网站提交（尚未上架）。安装步骤与使用说明见 [README.md](README.md)。
 - 验收用临时笔记与测试数据已清理，未改动任何真实笔记；最终插件留有空白记录，等待首次真实使用。
 
 ## 六、验收标准对照
