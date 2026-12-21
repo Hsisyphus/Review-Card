@@ -4,12 +4,8 @@ export type ReviewRating = "remembered" | "fuzzy" | "forgotten";
 /** 首次学习打卡没有评分，用 learned 与后续复习区分。 */
 export type CardLastRating = ReviewRating | "learned";
 
-/**
- * 一张复习卡。所有时间戳均为毫秒（Unix epoch），
- * nextReviewAt 指向“下次应复习日期”的本地零点。
- */
-export interface ReviewCard {
-  notePath: string;
+/** 两种卡片共用同一套遗忘曲线排期与评分字段。 */
+export interface ReviewCardBase {
   firstLearnedAt: number;
   lastReviewedAt: number;
   nextReviewAt: number;
@@ -23,6 +19,33 @@ export interface ReviewCard {
   lastRating: CardLastRating;
   /** 当前采用的间隔天数（复习后写入，方便展示与审计）。 */
   lastIntervalDays: number;
+}
+
+/** 以库内 Markdown 笔记为对象的复习卡。 */
+export interface NoteReviewCard extends ReviewCardBase {
+  kind: "note";
+  /** 库内相对路径，例如 “计算机网络/错题.md”。 */
+  notePath: string;
+}
+
+/** 不依赖笔记文件的自定义复习主题。 */
+export interface TopicReviewCard extends ReviewCardBase {
+  kind: "topic";
+  /** 稳定、不可见的主题标识；数据键为 “topic:<topicId>”。 */
+  topicId: string;
+  /** 展示给用户的自定义主题名称。 */
+  title: string;
+}
+
+/**
+ * 一张复习卡：笔记卡或自定义主题卡。所有时间戳均为毫秒（Unix epoch），
+ * nextReviewAt 指向“下次应复习日期”的本地零点。
+ */
+export type ReviewCard = NoteReviewCard | TopicReviewCard;
+
+/** 数据表 cards 中使用的稳定键：笔记用相对路径，主题用 topic:<id>。 */
+export function getCardKey(card: ReviewCard): string {
+  return card.kind === "topic" ? `topic:${card.topicId}` : card.notePath;
 }
 
 export interface PluginSettings {

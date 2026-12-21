@@ -11,7 +11,7 @@ import {
   RATING_VALUES,
 } from "../core/scheduler";
 import { describeDue } from "../core/stats";
-import type { ReviewCard, ReviewRating } from "../core/types";
+import { getCardKey, type ReviewCard, type ReviewRating } from "../core/types";
 import type ReviewCardPlugin from "../main";
 
 interface RatingPresentation {
@@ -48,7 +48,7 @@ export class ReviewModal extends Modal {
   constructor(
     app: App,
     private readonly plugin: ReviewCardPlugin,
-    private readonly file: TFile,
+    private readonly target: TFile | ReviewCard,
   ) {
     super(app);
   }
@@ -67,35 +67,59 @@ export class ReviewModal extends Modal {
   private render(): void {
     this.contentEl.empty();
     this.contentEl.removeClass("review-card-rating");
-    const card = this.plugin.data.cards[this.file.path];
+    const card =
+      this.target instanceof TFile
+        ? this.plugin.data.cards[this.target.path]
+        : (this.plugin.data.cards[getCardKey(this.target)] ?? this.target);
     if (card) {
       this.renderReview(card);
-    } else {
+    } else if (this.target instanceof TFile) {
       this.renderFirstStudy();
+    } else {
+      this.close();
     }
   }
 
-  private renderNoteBanner(): void {
+  private renderTargetBanner(card: ReviewCard | null = null): void {
+    let title: string;
+    let subtitle: string;
+    let icon: IconName;
+    if (card && card.kind === "topic") {
+      title = card.title;
+      subtitle = "自定义复习主题";
+      icon = "lightbulb";
+    } else if (card) {
+      const file = this.app.vault.getAbstractFileByPath(card.notePath);
+      title =
+        file instanceof TFile
+          ? file.basename
+          : (card.notePath.split("/").pop() ?? card.notePath);
+      subtitle = card.notePath;
+      icon = "file-text";
+    } else if (this.target instanceof TFile) {
+      title = this.target.basename;
+      subtitle = this.target.path;
+      icon = "file-text";
+    } else {
+      return;
+    }
+
     const banner = this.contentEl.createDiv({ cls: "review-card-modal-note" });
     const iconEl = banner.createDiv({ cls: "review-card-modal-note-icon" });
-    setIcon(iconEl, "file-text");
+    setIcon(iconEl, icon);
     const text = banner.createDiv({ cls: "review-card-modal-note-text" });
-    text.createDiv({
-      cls: "review-card-modal-note-name",
-      text: this.file.basename,
-    });
-    text.createDiv({
-      cls: "review-card-modal-note-path",
-      text: this.file.path,
-    });
+    text.createDiv({ cls: "review-card-modal-note-name", text: title });
+    text.createDiv({ cls: "review-card-modal-note-path", text: subtitle });
   }
 
   private renderFirstStudy(): void {
+    if (!(this.target instanceof TFile)) return;
+    const file = this.target;
     const now = Date.now();
     const intervals = this.plugin.data.settings.intervals;
-    const preview = createReviewCard(this.file.path, now, intervals);
+    const preview = createReviewCard(file.path, now, intervals);
     this.titleEl.setText("学习打卡");
-    this.renderNoteBanner();
+    this.renderTargetBanner();
 
     this.contentEl.createEl("p", {
       cls: "review-card-modal-description",
@@ -155,11 +179,12 @@ export class ReviewModal extends Modal {
     this.titleEl.setText("复习打卡");
     this.modalEl.addClass("review-card-modal");
     this.contentEl.addClass("review-card-rating");
-    this.renderNoteBanner();
+    this.renderTargetBanner(card);
+    const isTopic = card.kind === "topic";
 
     this.contentEl.createEl("p", {
       cls: "review-card-modal-question",
-      text: "这篇笔记，你回忆得怎么样？",
+      text: isTopic ? "这个主题，你回忆得怎么样？" : "这篇笔记，你回忆得怎么样？",
     });
 
     const summary = this.contentEl.createDiv({ cls: "review-card-modal-summary" });
@@ -186,7 +211,7 @@ export class ReviewModal extends Modal {
     } else if (dueInfo.kind === "overdue") {
       this.contentEl.createDiv({
         cls: "review-card-modal-early",
-        text: `这篇笔记已逾期 ${dueInfo.days} 天，现在复习正合适。`,
+        text: `${isTopic ? "这个主题" : "这篇笔记"}已逾期 ${dueInfo.days} 天，现在复习正合适。`,
       });
     }
 
@@ -226,7 +251,7 @@ export class ReviewModal extends Modal {
         text: `${dateKey(preview.next.nextReviewAt)} 再复习`,
       });
       button.addEventListener("click", () => {
-        void this.submitRating(rating, buttons);
+        void this.submitRating(getCardKey(card), rating, buttons);
       });
       buttons.push(button);
     }
@@ -244,11 +269,11 @@ export class ReviewModal extends Modal {
   }
 
   private async submitInitial(button: HTMLButtonElement): Promise<void> {
-    if (this.busy) return;
+    if (this.busy || !(this.target instanceof TFile)) return;
     this.busy = true;
     button.disabled = true;
     try {
-      await this.plugin.recordStudy(this.file);
+      await this.plugin.recordStudy(this.target);
       this.close();
     } catch (error) {
       console.error("ReviewCard: 学习打卡失败", error);
@@ -259,6 +284,7 @@ export class ReviewModal extends Modal {
   }
 
   private async submitRating(
+    cardKey: string,
     rating: ReviewRating,
     buttons: HTMLButtonElement[],
   ): Promise<void> {
@@ -266,7 +292,7 @@ export class ReviewModal extends Modal {
     this.busy = true;
     for (const button of buttons) button.disabled = true;
     try {
-      await this.plugin.recordReview(this.file, rating);
+      await this.plugin.recordReview(cardKey, rating);
       this.close();
     } catch (error) {
       console.error("ReviewCard: 复习打卡失败", error);

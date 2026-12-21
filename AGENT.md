@@ -5,9 +5,9 @@
 ## 0. 项目现状
 
 - **公开源码仓库**：<https://github.com/Hsisyphus/Review-Card>（默认分支 `main`）。本文件随源码版本管理。
-- **Obsidian 插件**：显示名 `ReviewCard`，ID `review-card`，版本 `1.1.3`，简体中文界面。是面向桌面端与移动端设计的本地优先插件，运行时零第三方依赖、无网络请求。
+- **Obsidian 插件**：显示名 `ReviewCard`，ID `review-card`，版本 `1.2.0`，简体中文界面。是面向桌面端与移动端设计的本地优先插件，运行时零第三方依赖、无网络请求。
 - **许可证**：MIT（见 `LICENSE`），作者 `Hsisyphus`。
-- **发布**：GitHub Release tag `1.1.3`（历史 `1.1.2`、`1.1.1`、`1.1.0`）附带 `main.js`、`manifest.json`、`styles.css`。Obsidian Community Directory 已发布上架：<https://community.obsidian.md/plugins/review-card>；分类为 Flashcards（主）、Review、Research；GitHub topics 已扩展至15个搜索词。当前版本以目录页面为准。发布新版本只需创建新的 GitHub Release（tag 必须等于 `manifest.json` 的 `version`）。
+- **发布**：GitHub Release tag `1.2.0`（历史 `1.1.3`、`1.1.2`、`1.1.1`、`1.1.0`）附带 `main.js`、`manifest.json`、`styles.css`。Obsidian Community Directory 已发布上架：<https://community.obsidian.md/plugins/review-card>；分类为 Flashcards（主）、Review、Research；GitHub topics 已扩展至15个搜索词。当前版本以目录页面为准。发布新版本只需创建新的 GitHub Release（tag 必须等于 `manifest.json` 的 `version`）。
 
 ## 1. 本地插件：概念、开发与约束
 
@@ -27,7 +27,7 @@
 
 ```powershell
 npm ci
-npm test            # vitest run；基线 47 项测试全部通过
+npm test            # vitest run；基线 55 项测试全部通过
 npm run typecheck   # tsc --noEmit
 npm run lint        # 官方 eslint-plugin-obsidianmd 推荐规则（0 error；1 条 minAppVersion<1.13 的 declarative settings 建议）
 npm run build       # typecheck + esbuild 生产构建，生成根目录 main.js
@@ -51,16 +51,17 @@ Copy-Item .\main.js,.\manifest.json,.\styles.css -Destination $dest -Force
 
 ```text
 src/core/     纯 TypeScript 核心，不导入 obsidian、不碰 DOM、不直接读系统时钟
-  types.ts       ReviewCard / PluginSettings / PluginData / ReviewRating 等类型
+  types.ts       ReviewCard（笔记卡/主题卡）/ getCardKey / PluginSettings / PluginData 等类型
   date.ts        本地日期、日历差、到期本地零点 dueDateFor、提醒时刻
   settings.ts    默认值、间隔输入解析/校验、格式化
-  scheduler.ts   createReviewCard / reviewCard / previewReview / clampIntervalIndex
+  scheduler.ts   createReviewCard / createTopicReviewCard / normalizeTopicTitle / reviewCard / previewReview / clampIntervalIndex
   reminder.ts    shouldSendReminder：每日一次、稍后提醒、到期判定
   stats.ts       到期/未来分组、按到期日 groupCardsByDueDate、逾期描述、连续打卡、热力图、统计
 src/data/normalize.ts   loadData 未知数据规整、容错、补默认值
 src/ui/
-  review-modal.ts  首次学习确认 / 记得-模糊-忘记评分弹窗
-  review-view.ts   右侧「复习总览」ItemView：统计 + 现在要复习 + 按日期分组的未来安排 + 热力图
+  review-modal.ts  首次学习确认 / 笔记与自定义主题共用的评分弹窗
+  review-view.ts   右侧「复习总览」ItemView：统计 + 现在要复习 + 按日期分组的未来安排 + 热力图 + 新建主题入口
+  topic-modal.ts   新建/重命名自定义主题、移除确认弹窗
   settings-tab.ts  中文设置页
 src/main.ts   Plugin 生命周期、功能区图标、命令、文件右键入口、持久化、提醒编排
 ```
@@ -69,8 +70,9 @@ src/main.ts   Plugin 生命周期、功能区图标、命令、文件右键入�
 
 - 间隔默认 `[1, 3, 7, 14, 30, 60]` 天；首次学习用第 1 档；`nextReviewAt` 为「评分/学习当天本地日期 + 间隔天数」的**本地零点**，时间戳用毫秒。`reviewCount` 含首次学习。
 - **记得**：`intervalIndex = min(i+1, 最后一项)`，到最长档保持；**模糊**：保持 `i`；**忘记**：重置为 `0` 并 `lapseCount+1`。每次评分更新 `lastReviewedAt`/`lastRating`/`lastIntervalDays`。
-- 数据只经 Obsidian `Plugin.saveData()` 写到插件 `data.json`；不写笔记正文、不改 frontmatter。`meta` 保存每日提醒去重与稍后时间；`activity[YYYY-MM-DD]` 保存每日打卡次数。
-- 提醒：`onLayoutReady` 检查一次 + 每分钟轮询；默认 `reminderTime = "08:00"`，同一天自动提醒一次，稍后到期可当日补发；Notice 为应用内提醒（无系统原生通知）。待复习只算库内仍存在的 `.md` 卡片。
+- 数据只经 Obsidian `Plugin.saveData()` 写到插件 `data.json`；不写笔记正文、不改 frontmatter。`meta` 保存每日提醒去重与稍后时间；`activity[YYYY-MM-DD]` 保存每日打卡次数。schema v2 中每张卡用 `kind` 区分：`note` 卡含 `notePath`；`topic` 卡含 `topicId`、`title`，数据键为 `topic:<id>`。旧数据没有 `kind` 时一律迁移为 `note` 卡；`getLiveCards()` 对主题始终计入，对笔记仍要求 `.md` 文件存在。新功能不要退回只允许笔记路径或要求主题对应真实文件。
+- 提醒：`onLayoutReady` 检查一次 + 每分钟轮询；默认 `reminderTime = "08:00"`，同一天自动提醒一次，稍后到期可当日补发；Notice 为应用内提醒（无系统原生通知）。待复习包括库内仍存在的 `.md` 笔记卡与全部自定义主题卡。
+- **自定义主题（v1.2.0 起）**：总览头部「＋ 新建主题」与命令 `create-review-topic`（「新建自定义复习主题」）打开 `TopicModal`；`recordTopicStudy()` 立即按首次学习创建卡片、递增今日活动并排期。主题可提前复习、重命名（只改 `title`，保留 id/排期/统计）、经确认移除（只删复习卡，不动笔记文件）。主题卡使用独立 `TopicReviewCard`，不要为了复用笔记逻辑伪造 `notePath` 或创建笔记文件。
 - **功能区入口（v1.1.0 起）**：最左侧功能区日历勾按钮 `addRibbonIcon("calendar-check", "ReviewCard：打开复习总览", …)` 只调用 `activateView()` 打开右侧「复习总览」，**不是** `reviewActiveNote()`，不会给当前笔记打卡。打卡/复习只走命令 `check-in-current-note`、Markdown 文件右键菜单和总览内的「复习打卡 / 提前复习」按钮。视图为 `现在要复习`（到期/逾期）+ `未来复习安排`（按本地日期分组，每组带相对天数、`YYYY-MM-DD 周X`、张数）。不要退回「点击功能区直接打卡」。
 - 修改核心/数据行为必须补 `tests/` 单测并保持纯函数（时间以 `now` 参数注入）。改动 UI/CSS 后仍要跑 `npm test`、`npm run typecheck`、`npm run build`。
 - 样式全部用 `.review-card-*` 前缀；使用 Obsidian 主题变量并兼容 Blue Topaz。Blue Topaz 会把 `--background-modifier-border` 调得接近背景，所以本插件用 `--rc-border` / `--rc-tint` / `--rc-subtle`（`color-mix`）保证容器/按钮在浅/深色可见，勿回退。不使用 `innerHTML` 构建含外部文本的 DOM；不引入运行时第三方库或 Node/Electron API。
@@ -82,10 +84,10 @@ src/main.ts   Plugin 生命周期、功能区图标、命令、文件右键入�
 ```text
 Review-Card/                        # 仓库根（ReviewCard 项目）
 ├─ AGENT.md                      # 本文件：给协作者/代理的指南
-├─ README.md                     # 中文说明；开头有英文摘要，含安装、使用、隐私、测试
+├─ README.md                     # 英文概览 + 中文说明；含安装、使用、隐私、测试
 ├─ SPEC.md                       # 按需求模板逐项填写的规格与验收对照
 ├─ LICENSE                       # MIT（GitHub 需识别为 MIT）
-├─ manifest.json                 # id=review-card, name=ReviewCard, version=1.1.3, isDesktopOnly=false
+├─ manifest.json                 # id=review-card, name=ReviewCard, version=1.2.0, isDesktopOnly=false
 ├─ main.js                       # src/ 经 esbuild 生成（提交；勿手改；安装需要）
 ├─ styles.css                    # 手写源文件，也是安装产物
 ├─ versions.json                 # 插件版本 → 最低 Obsidian 版本映射
@@ -96,21 +98,21 @@ Review-Card/                        # 仓库根（ReviewCard 项目）
 ├─ docs/screenshots/             # 用临时验收数据截取的界面图（README 引用）
 │   overview-now.webp / overview-future.webp
 ├─ dist/                         # 版本化交付归档（可重新生成）
-│   review-card-1.1.3-install.zip（3 个安装文件）
-│   review-card-1.1.3-source.zip（源码+测试+文档）
+│   review-card-1.2.0-install.zip（3 个安装文件）
+│   review-card-1.2.0-source.zip（源码+测试+文档）
 ├─ src/                          # 见 1.3
-└─ tests/                        # vitest 纯逻辑测试，5 文件 47 项
-    scheduler(11), settings(17), reminder(5), stats(9), normalize(5)
+└─ tests/                        # vitest 纯逻辑测试，5 文件 55 项
+    scheduler(15), settings(17), reminder(5), stats(11), normalize(7)
 ```
 
 - `node_modules/` 仅本地安装依赖，不提交。
 - `main.js` 与 `styles.css` 在根目录是有意保留的安装产物（Release 的 GitHub 自动源码 zip 也会包含它们，但 Obsidian 实际下载的是 Release 附件里的三个文件，不是源码 zip）。`dist/*.zip` 是手动生成的交付归档，改版后要重建，不要拿旧 zip 当新版。
 - `docs/screenshots/` 只含验收时的合成测试笔记截图，不含真实用户笔记；不要加入真实用户数据或带个人内容的截图。
-- 历史：1.0.0 为初版；1.1.0 功能区按钮改打开复习总览并新增未来按日分组；1.1.1 修正 Obsidian 自动审查的 README 英文与 CSS 兼容性提示；1.1.2 将最低 Obsidian 版本提升至 1.7.2 以匹配 revealLeaf API；1.1.3 将已上架说明同步到发布 tag。Git 历史与 Release 保留版本。
+- 历史：1.0.0 为初版；1.1.0 功能区按钮改打开复习总览并新增未来按日分组；1.1.1 修正 Obsidian 自动审查的 README 英文与 CSS 兼容性提示；1.1.2 将最低 Obsidian 版本提升至 1.7.2 以匹配 revealLeaf API；1.1.3 将已上架说明同步到发布 tag；1.2.0 新增自定义复习主题（独立主题卡、创建/评分/重命名/确认移除，数据 schema v2）。Git 历史与 Release 保留版本。
 
 ## 3. 远程仓库、发布与 Obsidian 社区目录
 
-当前远程：`origin` → <https://github.com/Hsisyphus/Review-Card>（public，默认分支 `main`）。已推送提交与 tag `1.1.0`、`1.1.1`、`1.1.2`、`1.1.3`。
+当前远程：`origin` → <https://github.com/Hsisyphus/Review-Card>（public，默认分支 `main`）。已推送提交与 tag `1.1.0`、`1.1.1`、`1.1.2`、`1.1.3`、`1.2.0`。
 
 ### 3.1 后续更新流程
 
@@ -127,7 +129,7 @@ Review-Card/                        # 仓库根（ReviewCard 项目）
 ### 3.2 社区目录当前选择
 
 - 插件显示名：`ReviewCard`（manifest 必须 Basic Latin，不能用中文显示名）；界面仍为简体中文。
-- 英文简介：`Schedule note reviews with spaced repetition and due-date reminders.`
+- 英文简介：`Schedule spaced-repetition reviews for notes and custom topics with due-date reminders.`
 - 类型：免费、无付款、无账号、无网络。静态展示的截图来自验证临时数据。
 - 状态以 <https://community.obsidian.md/plugins/review-card> 为准。当前已公开；自动审查中仍可能显示警告（README 英文比例、设置声明式 API 建议），警告不阻止上架，发布新版本后目录会重新扫描。
 

@@ -23,7 +23,7 @@ describe("normalizePluginData", () => {
   it("空数据生成默认设置与空卡片表", () => {
     for (const raw of [null, undefined, {}, "bad", []]) {
       const data = normalizePluginData(raw);
-      expect(data.schemaVersion).toBe(1);
+      expect(data.schemaVersion).toBe(2);
       expect(data.settings.intervals).toEqual([1, 3, 7, 14, 30, 60]);
       expect(data.settings.reminderTime).toBe("08:00");
       expect(data.cards).toEqual({});
@@ -52,7 +52,7 @@ describe("normalizePluginData", () => {
     const data = normalizePluginData(raw);
 
     expect(raw).toEqual(before);
-    expect(data.schemaVersion).toBe(1);
+    expect(data.schemaVersion).toBe(2);
     expect(data.settings).toEqual({
       intervals: [2, 5, 9, 20],
       reminderEnabled: false,
@@ -60,7 +60,7 @@ describe("normalizePluginData", () => {
       snoozeMinutes: 15,
       showStatusBar: false,
     });
-    expect(data.cards["笔记.md"]).toEqual(validCard());
+    expect(data.cards["笔记.md"]).toEqual({ kind: "note", ...validCard() });
     expect(data.meta).toEqual({ lastReminderDate: "2026-12-19", snoozedUntil: 123456 });
     expect(data.activity).toEqual({ "2026-12-19": 3 });
     expect(data.settings.intervals).not.toBe(raw.settings.intervals);
@@ -103,6 +103,7 @@ describe("normalizePluginData", () => {
     });
     expect(Object.keys(data.cards)).toEqual(["最小合法.md", "越界.md", "模糊.md"]);
     expect(data.cards["最小合法.md"]).toMatchObject({
+      kind: "note",
       notePath: "最小合法.md",
       intervalIndex: 0,
       reviewCount: 1,
@@ -133,5 +134,81 @@ describe("normalizePluginData", () => {
     });
     expect(data.activity).toEqual({ "2026-12-19": 2 });
     expect(data.meta).toEqual({ lastReminderDate: null, snoozedUntil: null });
+  });
+
+  it("读取自定义主题，规范主题键并保留排期字段", () => {
+    const sourceTopic = {
+      kind: "topic",
+      topicId: "tcp-congestion",
+      title: "  TCP   拥塞控制 ",
+      firstLearnedAt: local(2026, 12, 21) + 10 * 60 * 60 * 1000,
+      lastReviewedAt: local(2026, 12, 21) + 10 * 60 * 60 * 1000,
+      nextReviewAt: local(2026, 12, 22),
+      intervalIndex: 0,
+      reviewCount: 1,
+      lapseCount: 0,
+      lastRating: "learned",
+      lastIntervalDays: 1,
+    };
+    const data = normalizePluginData({
+      cards: {
+        "旧笔记.md": validCard(),
+        "topic:tcp-congestion": sourceTopic,
+      },
+    });
+
+    expect(Object.keys(data.cards)).toEqual(["旧笔记.md", "topic:tcp-congestion"]);
+    expect(data.cards["旧笔记.md"]).toMatchObject({
+      kind: "note",
+      notePath: "旧笔记.md",
+    });
+    expect(data.cards["topic:tcp-congestion"]).toEqual({
+      ...sourceTopic,
+      title: "TCP 拥塞控制",
+    });
+  });
+
+  it("兼容旧主题键、规范错位键并过滤缺少名称或标识的损坏主题", () => {
+    const base = {
+      kind: "topic",
+      firstLearnedAt: local(2026, 12, 1),
+      lastReviewedAt: local(2026, 12, 2),
+      nextReviewAt: local(2026, 12, 5),
+      intervalIndex: 1,
+      reviewCount: 2,
+      lapseCount: 0,
+      lastRating: "remembered",
+      lastIntervalDays: 3,
+    };
+    const data = normalizePluginData({
+      settings: { intervals: [1, 3, 7] },
+      cards: {
+        "topic:legacy": { ...base, title: "旧数据主题" },
+        "旧键": { ...base, topicId: "canonical", title: "规范主题" },
+        "topic:empty-title": { ...base, topicId: "empty-title", title: "   " },
+        "损坏主题": { ...base, title: "缺少 topicId" },
+        "topic:bad-number": { ...base, topicId: "bad-number", title: "坏排期", intervalIndex: 99 },
+      },
+    });
+    expect(Object.keys(data.cards)).toEqual([
+      "topic:legacy",
+      "topic:canonical",
+      "topic:bad-number",
+    ]);
+    expect(data.cards["topic:legacy"]).toMatchObject({
+      kind: "topic",
+      topicId: "legacy",
+      title: "旧数据主题",
+    });
+    expect(data.cards["topic:canonical"]).toMatchObject({
+      kind: "topic",
+      topicId: "canonical",
+      title: "规范主题",
+    });
+    expect(data.cards["topic:bad-number"]).toMatchObject({
+      kind: "topic",
+      intervalIndex: 2,
+      lastIntervalDays: 3,
+    });
   });
 });

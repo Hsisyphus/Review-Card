@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   clampIntervalIndex,
   createReviewCard,
+  createTopicReviewCard,
+  normalizeTopicTitle,
   previewReview,
   reviewCard,
 } from "../src/core/scheduler";
@@ -26,6 +28,7 @@ describe("createReviewCard —— 首次学习打卡", () => {
     const card = createReviewCard("计算机网络/错题.md", now, INTERVALS);
 
     expect(card).toEqual({
+      kind: "note",
       notePath: "计算机网络/错题.md",
       firstLearnedAt: now,
       lastReviewedAt: now,
@@ -159,5 +162,111 @@ describe("reviewCard —— 评分与间隔推进", () => {
     expect(preview.intervalDays).toBe(3);
     expect(preview.next.nextReviewAt).toBe(local(2026, 12, 23));
     expect(card).toEqual(before);
+  });
+});
+
+describe("自定义复习主题", () => {
+  it("创建主题卡：无需笔记路径，复用第一间隔、首次时间与今日活动口径", () => {
+    const now = local(2026, 12, 21, 10);
+    const card = createTopicReviewCard(
+      "topic-1",
+      "  TCP   拥塞控制 ",
+      now,
+      INTERVALS,
+    );
+    expect(card).toEqual({
+      kind: "topic",
+      topicId: "topic-1",
+      title: "TCP 拥塞控制",
+      firstLearnedAt: now,
+      lastReviewedAt: now,
+      nextReviewAt: local(2026, 12, 22),
+      intervalIndex: 0,
+      reviewCount: 1,
+      lapseCount: 0,
+      lastRating: "learned",
+      lastIntervalDays: 1,
+    });
+    expect("notePath" in card).toBe(false);
+  });
+
+  it("主题与笔记使用相同的记得/模糊/忘记规则，并保留主题身份与名称", () => {
+    const first = createTopicReviewCard(
+      "topic-2",
+      "数据库范式",
+      local(2026, 12, 1, 10),
+      INTERVALS,
+    );
+    const remembered = reviewCard(
+      first,
+      "remembered",
+      local(2026, 12, 2, 9),
+      INTERVALS,
+    );
+    expect(remembered.kind).toBe("topic");
+    expect(remembered.topicId).toBe("topic-2");
+    expect(remembered.title).toBe("数据库范式");
+    expect(remembered.lastIntervalDays).toBe(3);
+    expect(remembered.nextReviewAt).toBe(local(2026, 12, 5));
+    expect(remembered.reviewCount).toBe(2);
+
+    const fuzzy = reviewCard(
+      remembered,
+      "fuzzy",
+      local(2026, 12, 5, 9),
+      INTERVALS,
+    );
+    expect(fuzzy.intervalIndex).toBe(1);
+    expect(fuzzy.nextReviewAt).toBe(local(2026, 12, 8));
+
+    const forgotten = reviewCard(
+      fuzzy,
+      "forgotten",
+      local(2026, 12, 8, 9),
+      INTERVALS,
+    );
+    expect(forgotten.intervalIndex).toBe(0);
+    expect(forgotten.nextReviewAt).toBe(local(2026, 12, 9));
+    expect(forgotten.lapseCount).toBe(1);
+    expect(forgotten.title).toBe("数据库范式");
+  });
+
+  it("规范化主题名称并拒绝空名称、超长名称或空标识", () => {
+    const now = local(2026, 12, 21);
+    expect(normalizeTopicTitle("  线性代数\t特征值  ")).toBe("线性代数 特征值");
+    expect(() => normalizeTopicTitle("   ")).toThrow("主题名称不能为空");
+    expect(() => normalizeTopicTitle("字".repeat(121))).toThrow("不能超过 120");
+    expect(() => createTopicReviewCard(" ", "主题", now, INTERVALS)).toThrow(
+      "主题标识不能为空",
+    );
+    expect(() => createTopicReviewCard("id", "", now, INTERVALS)).toThrow(
+      "主题名称不能为空",
+    );
+    expect(() => createTopicReviewCard("id", "主题", now, [])).toThrow();
+  });
+
+  it("预览与重命名字段不改变主题的原对象或身份", () => {
+    const original = createTopicReviewCard(
+      "topic-3",
+      "操作系统",
+      local(2026, 12, 1),
+      INTERVALS,
+    );
+    const before = structuredClone(original);
+    const preview = previewReview(
+      original,
+      "remembered",
+      local(2026, 12, 2),
+      INTERVALS,
+    );
+    expect(preview.next.kind).toBe("topic");
+    expect(preview.next.topicId).toBe("topic-3");
+    expect(preview.next.title).toBe("操作系统");
+    expect(original).toEqual(before);
+
+    const renamed = { ...original, title: "操作系统 · 进程" };
+    expect(renamed.topicId).toBe(original.topicId);
+    expect(renamed.firstLearnedAt).toBe(original.firstLearnedAt);
+    expect(renamed.nextReviewAt).toBe(original.nextReviewAt);
   });
 });

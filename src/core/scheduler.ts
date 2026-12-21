@@ -2,8 +2,10 @@ import { dueDateFor } from "./date";
 import { isValidIntervalSequence } from "./settings";
 import type {
   CardLastRating,
+  NoteReviewCard,
   ReviewCard,
   ReviewRating,
+  TopicReviewCard,
 } from "./types";
 
 export const RATING_VALUES: readonly ReviewRating[] = [
@@ -11,6 +13,7 @@ export const RATING_VALUES: readonly ReviewRating[] = [
   "fuzzy",
   "forgotten",
 ];
+export const MAX_TOPIC_TITLE_LENGTH = 120;
 
 function assertIntervals(intervals: readonly number[]): void {
   if (!isValidIntervalSequence([...intervals])) {
@@ -40,7 +43,7 @@ export function createReviewCard(
   notePath: string,
   now: number,
   intervals: readonly number[],
-): ReviewCard {
+): NoteReviewCard {
   assertFiniteNow(now);
   assertIntervals(intervals);
   if (notePath.length === 0) {
@@ -51,7 +54,58 @@ export function createReviewCard(
     throw new Error("间隔序列不能为空。");
   }
   return {
+    kind: "note",
     notePath,
+    firstLearnedAt: now,
+    lastReviewedAt: now,
+    nextReviewAt: dueDateFor(now, firstInterval),
+    intervalIndex: 0,
+    reviewCount: 1,
+    lapseCount: 0,
+    lastRating: "learned",
+    lastIntervalDays: firstInterval,
+  };
+}
+
+/**
+ * 规范化自定义主题名称：去掉首尾空白、把连续空白压成单个空格，
+ * 并拒绝空标题或超过 120 个字符的标题。
+ */
+export function normalizeTopicTitle(title: string): string {
+  const normalized = title.trim().replace(/\s+/gu, " ");
+  if (normalized.length === 0) {
+    throw new Error("主题名称不能为空。");
+  }
+  if (normalized.length > MAX_TOPIC_TITLE_LENGTH) {
+    throw new Error(`主题名称不能超过 ${MAX_TOPIC_TITLE_LENGTH} 个字符。`);
+  }
+  return normalized;
+}
+
+/**
+ * 首次学习一个自定义主题：建立不依赖笔记文件的复习卡，
+ * 与笔记卡共用第一次间隔与之后的全部评分规则。
+ */
+export function createTopicReviewCard(
+  topicId: string,
+  title: string,
+  now: number,
+  intervals: readonly number[],
+): TopicReviewCard {
+  assertFiniteNow(now);
+  assertIntervals(intervals);
+  if (topicId.trim().length === 0) {
+    throw new Error("主题标识不能为空。");
+  }
+  const normalizedTitle = normalizeTopicTitle(title);
+  const firstInterval = intervals[0];
+  if (firstInterval === undefined) {
+    throw new Error("间隔序列不能为空。");
+  }
+  return {
+    kind: "topic",
+    topicId,
+    title: normalizedTitle,
     firstLearnedAt: now,
     lastReviewedAt: now,
     nextReviewAt: dueDateFor(now, firstInterval),
@@ -69,12 +123,12 @@ export function createReviewCard(
  * - fuzzy（模糊）：保持当前间隔档位，按当前间隔重新排期；
  * - forgotten（忘记）：回到第一间隔，忘记次数 +1。
  */
-export function reviewCard(
-  card: ReviewCard,
+export function reviewCard<T extends ReviewCard>(
+  card: T,
   rating: ReviewRating,
   now: number,
   intervals: readonly number[],
-): ReviewCard {
+): T {
   assertFiniteNow(now);
   assertIntervals(intervals);
   if (!RATING_VALUES.includes(rating)) {
@@ -112,12 +166,12 @@ export function reviewCard(
 }
 
 /** 预览某个评分会产生的下一间隔与到期时间，不产生副作用。 */
-export function previewReview(
-  card: ReviewCard,
+export function previewReview<T extends ReviewCard>(
+  card: T,
   rating: ReviewRating,
   now: number,
   intervals: readonly number[],
-): { next: ReviewCard; intervalDays: number } {
+): { next: T; intervalDays: number } {
   const next = reviewCard(card, rating, now, intervals);
   return { next, intervalDays: next.lastIntervalDays };
 }

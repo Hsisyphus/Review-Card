@@ -5,7 +5,7 @@ import {
   getOverdueDays,
   startOfLocalDay,
 } from "./date";
-import type { ReviewCard } from "./types";
+import { getCardKey, type ReviewCard } from "./types";
 
 export type DueKind = "overdue" | "due" | "upcoming";
 
@@ -45,7 +45,7 @@ export function sortCardsByDue(cards: readonly ReviewCard[]): ReviewCard[] {
   return [...cards].sort(
     (a, b) =>
       a.nextReviewAt - b.nextReviewAt ||
-      a.notePath.localeCompare(b.notePath, "zh-CN"),
+      getCardKey(a).localeCompare(getCardKey(b), "zh-CN"),
   );
 }
 

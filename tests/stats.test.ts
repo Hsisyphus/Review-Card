@@ -8,7 +8,7 @@ import {
   getUpcomingCards,
   groupCardsByDueDate,
 } from "../src/core/stats";
-import type { ReviewCard } from "../src/core/types";
+import { getCardKey, type ReviewCard, type TopicReviewCard } from "../src/core/types";
 
 function local(
   year: number,
@@ -22,7 +22,28 @@ function local(
 
 function card(path: string, nextReviewAt: number): ReviewCard {
   return {
+    kind: "note",
     notePath: path,
+    firstLearnedAt: local(2026, 12, 1),
+    lastReviewedAt: local(2026, 12, 18, 10),
+    nextReviewAt,
+    intervalIndex: 1,
+    reviewCount: 2,
+    lapseCount: 0,
+    lastRating: "remembered",
+    lastIntervalDays: 3,
+  };
+}
+
+function topicCard(
+  topicId: string,
+  title: string,
+  nextReviewAt: number,
+): TopicReviewCard {
+  return {
+    kind: "topic",
+    topicId,
+    title,
     firstLearnedAt: local(2026, 12, 1),
     lastReviewedAt: local(2026, 12, 18, 10),
     nextReviewAt,
@@ -44,11 +65,11 @@ describe("到期分组与描述", () => {
   ];
 
   it("待复习包含今天与逾期，按到期时间从早到晚排序", () => {
-    expect(getDueCards(cards, now).map((item) => item.notePath)).toEqual([
+    expect(getDueCards(cards, now).map((item) => getCardKey(item))).toEqual([
       "a-逾期.md",
       "b-今天.md",
     ]);
-    expect(getUpcomingCards(cards, now).map((item) => item.notePath)).toEqual([
+    expect(getUpcomingCards(cards, now).map((item) => getCardKey(item))).toEqual([
       "d-更晚.md",
       "c-未来.md",
     ]);
@@ -103,6 +124,40 @@ describe("到期分组与描述", () => {
     ]);
     expect(grouped.map((group) => group.cards.length)).toEqual([1, 2, 1]);
     expect(groupCardsByDueDate([])).toEqual([]);
+  });
+});
+
+describe("自定义主题参与到期队列、分组与统计", () => {
+  const now = local(2026, 12, 21, 10);
+
+  it("主题和笔记按同一到期时间排序，保留各自的稳定键", () => {
+    const note = card("计算机网络.md", local(2026, 12, 21));
+    const topic = topicCard("tcp", "TCP 拥塞控制", local(2026, 12, 20));
+    const upcomingTopic = topicCard("os", "操作系统", local(2026, 12, 23));
+
+    expect(getDueCards([note, topic, upcomingTopic], now).map(getCardKey)).toEqual([
+      "topic:tcp",
+      "计算机网络.md",
+    ]);
+    expect(getUpcomingCards([note, topic, upcomingTopic], now).map(getCardKey)).toEqual([
+      "topic:os",
+    ]);
+    expect(groupCardsByDueDate([topic, note]).map((group) => group.dateKey)).toEqual([
+      "2026-12-20",
+      "2026-12-21",
+    ]);
+  });
+
+  it("主题计入总卡数、待复习与逾期统计", () => {
+    const stats = getReviewStats(
+      [
+        card("笔记.md", local(2026, 12, 22)),
+        topicCard("tcp", "TCP 拥塞控制", local(2026, 12, 20)),
+      ],
+      {},
+      now,
+    );
+    expect(stats).toMatchObject({ totalCards: 2, dueCount: 1, overdueCount: 1 });
   });
 });
 

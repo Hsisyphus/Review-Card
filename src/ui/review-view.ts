@@ -16,9 +16,10 @@ import {
   getUpcomingCards,
 } from "../core/stats";
 import type { HeatmapCell } from "../core/stats";
-import type { ReviewCard } from "../core/types";
+import type { ReviewCard, TopicReviewCard } from "../core/types";
 import type ReviewCardPlugin from "../main";
 import { ReviewModal } from "./review-modal";
+import { DeleteTopicModal, TopicModal } from "./topic-modal";
 
 export const REVIEW_VIEW_TYPE = "review-card-view";
 
@@ -121,10 +122,25 @@ export class ReviewCardView extends ItemView {
       cls: "review-card-view-subtitle",
       text:
         totalCards > 0
-          ? `已学 ${totalCards} 张 · 现在与未来安排`
-          : "现在与未来要复习的笔记，都汇总在这里",
+          ? `已学 ${totalCards} 项 · 现在与未来安排`
+          : "现在与未来要复习的内容，都汇总在这里",
     });
-    const refreshBtn = header.createEl("button", {
+    const headerActions = header.createDiv({ cls: "review-card-header-actions" });
+    const addTopicBtn = headerActions.createEl("button", {
+      cls: "review-card-new-topic-button",
+      attr: {
+        type: "button",
+        "aria-label": "新建自定义复习主题",
+        title: "新建不依赖笔记的复习主题",
+      },
+    });
+    const addIcon = addTopicBtn.createSpan({ cls: "review-card-new-topic-icon" });
+    setIcon(addIcon, "plus");
+    addTopicBtn.createSpan({ text: "新建主题" });
+    addTopicBtn.addEventListener("click", () => {
+      new TopicModal(this.app, this.plugin).open();
+    });
+    const refreshBtn = headerActions.createEl("button", {
       cls: "clickable-icon review-card-icon-button",
       attr: { type: "button", "aria-label": "刷新复习总览", title: "刷新复习总览" },
     });
@@ -177,26 +193,37 @@ export class ReviewCardView extends ItemView {
     const icon = empty.createDiv({ cls: "review-card-empty-icon" });
     setIcon(icon, totalCards > 0 ? "check" : "book-open");
     if (totalCards === 0) {
-      empty.createDiv({ cls: "review-card-empty-title", text: "还没有复习卡" });
+      empty.createDiv({ cls: "review-card-empty-title", text: "还没有复习计划" });
       empty.createDiv({
         cls: "review-card-empty-desc",
-        text: "打开一篇 Markdown 笔记，在命令面板运行「ReviewCard：学习打卡 / 复习当前笔记」，或在文件列表右键该笔记选择「ReviewCard：学习完成打卡」。",
+        text: "打开 Markdown 笔记后，可在命令面板运行「ReviewCard：学习打卡 / 复习当前笔记」，或在文件列表右键创建；也可以点击右上角「新建主题」，添加不依赖笔记的自定义主题。",
       });
     } else if (nextCard) {
-      empty.createDiv({ cls: "review-card-empty-title", text: "现在没有需要复习的笔记" });
+      empty.createDiv({ cls: "review-card-empty-title", text: "现在没有需要复习的内容" });
       empty.createDiv({
         cls: "review-card-empty-desc",
         text: `下一张将在 ${dateKey(nextCard.nextReviewAt)} 到期。已经学过的笔记可以随时提前复习。`,
       });
     } else {
-      empty.createDiv({ cls: "review-card-empty-title", text: "当前没有待复习的笔记" });
+      empty.createDiv({ cls: "review-card-empty-title", text: "当前没有待复习的内容" });
     }
   }
 
-  private renderNoteTitle(
+  private renderCardIdentity(
     container: HTMLElement,
     card: ReviewCard,
   ): void {
+    if (card.kind === "topic") {
+      container.createDiv({
+        cls: "review-card-note-title review-card-topic-title",
+        text: card.title,
+      });
+      container.createDiv({
+        cls: "review-card-topic-kind",
+        text: "自定义主题",
+      });
+      return;
+    }
     const file = this.app.vault.getAbstractFileByPath(card.notePath);
     const title = file instanceof TFile ? file.basename : card.notePath.split("/").pop() ?? card.notePath;
     const titleBtn = container.createEl("button", {
@@ -217,7 +244,7 @@ export class ReviewCardView extends ItemView {
     });
     const head = item.createDiv({ cls: "review-card-item-head" });
     const titleWrap = head.createDiv({ cls: "review-card-item-title-wrap" });
-    this.renderNoteTitle(titleWrap, card);
+    this.renderCardIdentity(titleWrap, card);
     head.createSpan({
       cls: `review-card-badge review-card-badge--${dueInfo.kind}`,
       text: dueInfo.text,
@@ -238,16 +265,20 @@ export class ReviewCardView extends ItemView {
       attr: { type: "button" },
     });
     reviewBtn.addEventListener("click", () => {
-      new ReviewModal(this.app, this.plugin, this.getFileOrNotice(card)).open();
+      new ReviewModal(this.app, this.plugin, card).open();
     });
-    const openBtn = actions.createEl("button", {
-      cls: "review-card-open-button",
-      text: "打开笔记",
-      attr: { type: "button" },
-    });
-    openBtn.addEventListener("click", () => {
-      void this.openNote(card.notePath);
-    });
+    if (card.kind === "topic") {
+      this.renderTopicManageActions(actions, card);
+    } else {
+      const openBtn = actions.createEl("button", {
+        cls: "review-card-open-button",
+        text: "打开笔记",
+        attr: { type: "button" },
+      });
+      openBtn.addEventListener("click", () => {
+        void this.openNote(card.notePath);
+      });
+    }
   }
 
   private renderUpcomingCard(parent: HTMLElement, card: ReviewCard): void {
@@ -256,7 +287,7 @@ export class ReviewCardView extends ItemView {
     });
     const head = item.createDiv({ cls: "review-card-item-head" });
     const titleWrap = head.createDiv({ cls: "review-card-item-title-wrap" });
-    this.renderNoteTitle(titleWrap, card);
+    this.renderCardIdentity(titleWrap, card);
 
     const meta = item.createDiv({ cls: "review-card-meta" });
     meta.createSpan({ text: `间隔 ${formatDays(card.lastIntervalDays)}` });
@@ -268,7 +299,32 @@ export class ReviewCardView extends ItemView {
       attr: { type: "button", title: "提前复习会以今天为基准重新排期" },
     });
     earlyBtn.addEventListener("click", () => {
-      new ReviewModal(this.app, this.plugin, this.getFileOrNotice(card)).open();
+      new ReviewModal(this.app, this.plugin, card).open();
+    });
+    if (card.kind === "topic") {
+      this.renderTopicManageActions(actions, card);
+    }
+  }
+
+  private renderTopicManageActions(
+    actions: HTMLElement,
+    card: TopicReviewCard,
+  ): void {
+    const renameBtn = actions.createEl("button", {
+      cls: "review-card-open-button",
+      text: "重命名",
+      attr: { type: "button", title: "只修改主题名称，不改变复习进度" },
+    });
+    renameBtn.addEventListener("click", () => {
+      new TopicModal(this.app, this.plugin, card).open();
+    });
+    const deleteBtn = actions.createEl("button", {
+      cls: "review-card-delete-button",
+      text: "移除",
+      attr: { type: "button", title: "从复习计划中移除这个自定义主题" },
+    });
+    deleteBtn.addEventListener("click", () => {
+      new DeleteTopicModal(this.app, this.plugin, card).open();
     });
   }
 
@@ -301,13 +357,6 @@ export class ReviewCardView extends ItemView {
       cls: "review-card-heatmap-legend-note",
       text: "每天完成学习或复习打卡后计数",
     });
-  }
-
-  private getFileOrNotice(card: ReviewCard): TFile {
-    const file = this.app.vault.getAbstractFileByPath(card.notePath);
-    if (file instanceof TFile) return file;
-    new Notice("找不到这篇笔记，可能已被移动或删除。");
-    throw new Error(`ReviewCard: 找不到笔记 ${card.notePath}`);
   }
 
   private async openNote(path: string): Promise<void> {

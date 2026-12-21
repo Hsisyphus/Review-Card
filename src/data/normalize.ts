@@ -1,19 +1,24 @@
 import { isDateKey, isValidReminderTime } from "../core/date";
-import { RATING_VALUES, clampIntervalIndex } from "../core/scheduler";
+import {
+  MAX_TOPIC_TITLE_LENGTH,
+  RATING_VALUES,
+  clampIntervalIndex,
+} from "../core/scheduler";
 import {
   DEFAULT_SNOOZE_MINUTES,
   getDefaultSettings,
   isValidIntervalSequence,
 } from "../core/settings";
-import type {
-  CardLastRating,
-  PluginData,
-  PluginSettings,
-  ReminderMeta,
-  ReviewCard,
+import {
+  getCardKey,
+  type CardLastRating,
+  type PluginData,
+  type PluginSettings,
+  type ReminderMeta,
+  type ReviewCard,
 } from "../core/types";
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -59,7 +64,7 @@ function normalizeSettings(raw: unknown): PluginSettings {
 }
 
 function normalizeCard(
-  notePath: string,
+  storedKey: string,
   raw: unknown,
   intervals: readonly number[],
 ): ReviewCard | null {
@@ -110,8 +115,7 @@ function normalizeCard(
       ? candidateInterval
       : (intervals[intervalIndex] ?? 1);
 
-  return {
-    notePath,
+  const common = {
     firstLearnedAt,
     lastReviewedAt,
     nextReviewAt,
@@ -121,6 +125,25 @@ function normalizeCard(
     lastRating,
     lastIntervalDays,
   };
+
+  if (raw.kind === "topic") {
+    let topicId =
+      typeof raw.topicId === "string" ? raw.topicId.trim() : "";
+    if (topicId.length === 0 && storedKey.startsWith("topic:")) {
+      topicId = storedKey.slice("topic:".length);
+    }
+    if (topicId.length === 0) return null;
+    let title =
+      typeof raw.title === "string" ? raw.title.trim().replace(/\s+/gu, " ") : "";
+    if (title.length === 0) return null;
+    if (title.length > MAX_TOPIC_TITLE_LENGTH) {
+      title = title.slice(0, MAX_TOPIC_TITLE_LENGTH);
+    }
+    return { kind: "topic", topicId, title, ...common };
+  }
+
+  // 旧版本数据没有 kind 字段：全部是 Markdown 笔记卡。
+  return { kind: "note", notePath: storedKey, ...common };
 }
 
 function normalizeMeta(raw: unknown): ReminderMeta {
@@ -162,10 +185,10 @@ export function normalizePluginData(raw: unknown): PluginData {
   const cards: Record<string, ReviewCard> = {};
 
   if (isRecord(source.cards)) {
-    for (const [notePath, rawCard] of Object.entries(source.cards)) {
-      if (notePath.length === 0) continue;
-      const card = normalizeCard(notePath, rawCard, settings.intervals);
-      if (card) cards[notePath] = card;
+    for (const [storedKey, rawCard] of Object.entries(source.cards)) {
+      if (storedKey.length === 0) continue;
+      const card = normalizeCard(storedKey, rawCard, settings.intervals);
+      if (card) cards[getCardKey(card)] = card;
     }
   }
 

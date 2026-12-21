@@ -75,6 +75,59 @@
   line-height: 1.45;
 }
 
+.review-card-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.review-card-view button.review-card-new-topic-button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  margin: 0;
+  padding: 0 9px;
+  border: 1px solid var(--rc-border);
+  border-radius: 8px;
+  background: var(--rc-tint);
+  box-shadow: none;
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: var(--font-ui-small, 13px);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.review-card-view button.review-card-new-topic-button:hover {
+  border-color: color-mix(in srgb, var(--interactive-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-secondary));
+  color: var(--text-accent);
+}
+
+.review-card-view button.review-card-new-topic-button:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+.review-card-new-topic-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+}
+
+.review-card-new-topic-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
 .review-card-view .review-card-icon-button {
   flex: 0 0 auto;
   width: 30px;
@@ -255,7 +308,8 @@
   min-width: 0;
 }
 
-.review-card-view button.review-card-note-title {
+.review-card-view button.review-card-note-title,
+.review-card-view .review-card-topic-title {
   appearance: none;
   display: inline;
   width: auto;
@@ -297,6 +351,19 @@
   font-size: var(--font-ui-smaller, 12px);
   line-height: 1.45;
   overflow-wrap: anywhere;
+}
+
+.review-card-topic-kind {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--interactive-accent) 10%, transparent);
+  color: var(--text-accent);
+  font-size: var(--font-ui-smaller, 12px);
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .review-card-badge {
@@ -401,8 +468,37 @@
   color: var(--text-normal);
 }
 
+.review-card-view button.review-card-delete-button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--rc-red) 28%, transparent);
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--rc-red);
+  font-family: inherit;
+  font-size: var(--font-ui-small, 13px);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.review-card-view button.review-card-delete-button:hover {
+  border-color: color-mix(in srgb, var(--rc-red) 45%, transparent);
+  background: color-mix(in srgb, var(--rc-red) 12%, transparent);
+  color: var(--rc-red);
+}
+
 .review-card-view button.review-card-review-button:focus-visible,
-.review-card-view button.review-card-open-button:focus-visible {
+.review-card-view button.review-card-open-button:focus-visible,
+.review-card-view button.review-card-delete-button:focus-visible {
   outline: 2px solid var(--interactive-accent);
   outline-offset: 2px;
 }
@@ -566,6 +662,66 @@
 
 .review-card-modal-content {
   padding-top: 2px;
+}
+
+.modal.review-card-topic-modal,
+.modal.review-card-topic-delete-modal {
+  width: min(500px, 92vw);
+  max-width: 500px;
+}
+
+.review-card-topic-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.review-card-topic-field-label {
+  color: var(--text-normal);
+  font-size: var(--font-ui-small, 13px);
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.review-card-modal input.review-card-topic-input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 38px;
+  margin: 0;
+  padding: 0 11px;
+  border: 1px solid var(--rc-border-strong);
+  border-radius: 9px;
+  background: var(--background-primary);
+  box-shadow: none;
+  color: var(--text-normal);
+  font: inherit;
+  font-size: var(--font-ui-medium, 14px);
+  line-height: 1.4;
+}
+
+.review-card-modal input.review-card-topic-input:focus {
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+  outline: none;
+}
+
+.review-card-modal input.review-card-topic-input::placeholder {
+  color: var(--text-faint);
+}
+
+.review-card-topic-error {
+  min-height: 20px;
+  margin: 5px 0 2px;
+  color: var(--rc-red);
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.5;
+}
+
+.review-card-topic-edit-note {
+  margin-bottom: 14px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.6;
 }
 
 .review-card-modal-note {
@@ -870,6 +1026,17 @@
 .review-card-modal button.review-card-modal-button.mod-cta:hover {
   background: var(--interactive-accent-hover);
   color: var(--text-on-accent);
+}
+
+.review-card-modal button.review-card-modal-button.mod-warning {
+  border-color: color-mix(in srgb, var(--rc-red) 35%, transparent);
+  background: color-mix(in srgb, var(--rc-red) 15%, transparent);
+  color: var(--rc-red);
+}
+
+.review-card-modal button.review-card-modal-button.mod-warning:hover {
+  background: color-mix(in srgb, var(--rc-red) 24%, transparent);
+  color: var(--rc-red);
 }
 
 .review-card-modal button:disabled {

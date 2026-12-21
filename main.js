@@ -24,7 +24,7 @@ __export(main_exports, {
   default: () => ReviewCardPlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian4 = require("obsidian");
+var import_obsidian5 = require("obsidian");
 
 // src/core/date.ts
 var MS_PER_DAY = 864e5;
@@ -170,6 +170,7 @@ var RATING_VALUES = [
   "fuzzy",
   "forgotten"
 ];
+var MAX_TOPIC_TITLE_LENGTH = 120;
 function assertIntervals(intervals) {
   if (!isValidIntervalSequence([...intervals])) {
     throw new Error("\u95F4\u9694\u5E8F\u5217\u5FC5\u987B\u662F\u975E\u7A7A\u3001\u4E25\u683C\u9012\u589E\u7684\u6B63\u6574\u6570\u6570\u7EC4\u3002");
@@ -197,7 +198,43 @@ function createReviewCard(notePath, now, intervals) {
     throw new Error("\u95F4\u9694\u5E8F\u5217\u4E0D\u80FD\u4E3A\u7A7A\u3002");
   }
   return {
+    kind: "note",
     notePath,
+    firstLearnedAt: now,
+    lastReviewedAt: now,
+    nextReviewAt: dueDateFor(now, firstInterval),
+    intervalIndex: 0,
+    reviewCount: 1,
+    lapseCount: 0,
+    lastRating: "learned",
+    lastIntervalDays: firstInterval
+  };
+}
+function normalizeTopicTitle(title) {
+  const normalized = title.trim().replace(/\s+/gu, " ");
+  if (normalized.length === 0) {
+    throw new Error("\u4E3B\u9898\u540D\u79F0\u4E0D\u80FD\u4E3A\u7A7A\u3002");
+  }
+  if (normalized.length > MAX_TOPIC_TITLE_LENGTH) {
+    throw new Error(`\u4E3B\u9898\u540D\u79F0\u4E0D\u80FD\u8D85\u8FC7 ${MAX_TOPIC_TITLE_LENGTH} \u4E2A\u5B57\u7B26\u3002`);
+  }
+  return normalized;
+}
+function createTopicReviewCard(topicId, title, now, intervals) {
+  assertFiniteNow(now);
+  assertIntervals(intervals);
+  if (topicId.trim().length === 0) {
+    throw new Error("\u4E3B\u9898\u6807\u8BC6\u4E0D\u80FD\u4E3A\u7A7A\u3002");
+  }
+  const normalizedTitle = normalizeTopicTitle(title);
+  const firstInterval = intervals[0];
+  if (firstInterval === void 0) {
+    throw new Error("\u95F4\u9694\u5E8F\u5217\u4E0D\u80FD\u4E3A\u7A7A\u3002");
+  }
+  return {
+    kind: "topic",
+    topicId,
+    title: normalizedTitle,
     firstLearnedAt: now,
     lastReviewedAt: now,
     nextReviewAt: dueDateFor(now, firstInterval),
@@ -248,10 +285,15 @@ function previewReview(card, rating, now, intervals) {
   return { next, intervalDays: next.lastIntervalDays };
 }
 
+// src/core/types.ts
+function getCardKey(card) {
+  return card.kind === "topic" ? `topic:${card.topicId}` : card.notePath;
+}
+
 // src/core/stats.ts
 function sortCardsByDue(cards) {
   return [...cards].sort(
-    (a, b) => a.nextReviewAt - b.nextReviewAt || a.notePath.localeCompare(b.notePath, "zh-CN")
+    (a, b) => a.nextReviewAt - b.nextReviewAt || getCardKey(a).localeCompare(getCardKey(b), "zh-CN")
   );
 }
 function getDueCards(cards, now) {
@@ -349,7 +391,7 @@ function buildHeatmap(activity, now, days = 56) {
 }
 
 // src/data/normalize.ts
-var SCHEMA_VERSION = 1;
+var SCHEMA_VERSION = 2;
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -370,7 +412,7 @@ function normalizeSettings(raw) {
     showStatusBar: typeof raw.showStatusBar === "boolean" ? raw.showStatusBar : defaults.showStatusBar
   };
 }
-function normalizeCard(notePath, raw, intervals) {
+function normalizeCard(storedKey, raw, intervals) {
   var _a;
   if (!isRecord(raw)) return null;
   const firstLearnedAt = raw.firstLearnedAt;
@@ -391,8 +433,7 @@ function normalizeCard(notePath, raw, intervals) {
   }
   const candidateInterval = raw.lastIntervalDays;
   const lastIntervalDays = typeof candidateInterval === "number" && Number.isInteger(candidateInterval) && candidateInterval >= 1 ? candidateInterval : (_a = intervals[intervalIndex]) != null ? _a : 1;
-  return {
-    notePath,
+  const common = {
     firstLearnedAt,
     lastReviewedAt,
     nextReviewAt,
@@ -402,6 +443,20 @@ function normalizeCard(notePath, raw, intervals) {
     lastRating,
     lastIntervalDays
   };
+  if (raw.kind === "topic") {
+    let topicId = typeof raw.topicId === "string" ? raw.topicId.trim() : "";
+    if (topicId.length === 0 && storedKey.startsWith("topic:")) {
+      topicId = storedKey.slice("topic:".length);
+    }
+    if (topicId.length === 0) return null;
+    let title = typeof raw.title === "string" ? raw.title.trim().replace(/\s+/gu, " ") : "";
+    if (title.length === 0) return null;
+    if (title.length > MAX_TOPIC_TITLE_LENGTH) {
+      title = title.slice(0, MAX_TOPIC_TITLE_LENGTH);
+    }
+    return { kind: "topic", topicId, title, ...common };
+  }
+  return { kind: "note", notePath: storedKey, ...common };
 }
 function normalizeMeta(raw) {
   if (!isRecord(raw)) {
@@ -427,10 +482,10 @@ function normalizePluginData(raw) {
   const settings = normalizeSettings(source.settings);
   const cards = {};
   if (isRecord(source.cards)) {
-    for (const [notePath, rawCard] of Object.entries(source.cards)) {
-      if (notePath.length === 0) continue;
-      const card = normalizeCard(notePath, rawCard, settings.intervals);
-      if (card) cards[notePath] = card;
+    for (const [storedKey, rawCard] of Object.entries(source.cards)) {
+      if (storedKey.length === 0) continue;
+      const card = normalizeCard(storedKey, rawCard, settings.intervals);
+      if (card) cards[getCardKey(card)] = card;
     }
   }
   return {
@@ -462,10 +517,10 @@ var RATING_PRESENTATION = {
   }
 };
 var ReviewModal = class extends import_obsidian.Modal {
-  constructor(app, plugin, file) {
+  constructor(app, plugin, target) {
     super(app);
     this.plugin = plugin;
-    this.file = file;
+    this.target = target;
     this.busy = false;
   }
   onOpen() {
@@ -478,35 +533,54 @@ var ReviewModal = class extends import_obsidian.Modal {
     this.contentEl.removeClass("review-card-modal-content");
   }
   render() {
+    var _a;
     this.contentEl.empty();
     this.contentEl.removeClass("review-card-rating");
-    const card = this.plugin.data.cards[this.file.path];
+    const card = this.target instanceof import_obsidian.TFile ? this.plugin.data.cards[this.target.path] : (_a = this.plugin.data.cards[getCardKey(this.target)]) != null ? _a : this.target;
     if (card) {
       this.renderReview(card);
-    } else {
+    } else if (this.target instanceof import_obsidian.TFile) {
       this.renderFirstStudy();
+    } else {
+      this.close();
     }
   }
-  renderNoteBanner() {
+  renderTargetBanner(card = null) {
+    var _a;
+    let title;
+    let subtitle;
+    let icon;
+    if (card && card.kind === "topic") {
+      title = card.title;
+      subtitle = "\u81EA\u5B9A\u4E49\u590D\u4E60\u4E3B\u9898";
+      icon = "lightbulb";
+    } else if (card) {
+      const file = this.app.vault.getAbstractFileByPath(card.notePath);
+      title = file instanceof import_obsidian.TFile ? file.basename : (_a = card.notePath.split("/").pop()) != null ? _a : card.notePath;
+      subtitle = card.notePath;
+      icon = "file-text";
+    } else if (this.target instanceof import_obsidian.TFile) {
+      title = this.target.basename;
+      subtitle = this.target.path;
+      icon = "file-text";
+    } else {
+      return;
+    }
     const banner = this.contentEl.createDiv({ cls: "review-card-modal-note" });
     const iconEl = banner.createDiv({ cls: "review-card-modal-note-icon" });
-    (0, import_obsidian.setIcon)(iconEl, "file-text");
+    (0, import_obsidian.setIcon)(iconEl, icon);
     const text = banner.createDiv({ cls: "review-card-modal-note-text" });
-    text.createDiv({
-      cls: "review-card-modal-note-name",
-      text: this.file.basename
-    });
-    text.createDiv({
-      cls: "review-card-modal-note-path",
-      text: this.file.path
-    });
+    text.createDiv({ cls: "review-card-modal-note-name", text: title });
+    text.createDiv({ cls: "review-card-modal-note-path", text: subtitle });
   }
   renderFirstStudy() {
+    if (!(this.target instanceof import_obsidian.TFile)) return;
+    const file = this.target;
     const now = Date.now();
     const intervals = this.plugin.data.settings.intervals;
-    const preview = createReviewCard(this.file.path, now, intervals);
+    const preview = createReviewCard(file.path, now, intervals);
     this.titleEl.setText("\u5B66\u4E60\u6253\u5361");
-    this.renderNoteBanner();
+    this.renderTargetBanner();
     this.contentEl.createEl("p", {
       cls: "review-card-modal-description",
       text: "\u5B8C\u6210\u8FD9\u7BC7\u7B14\u8BB0\u7684\u9996\u6B21\u5B66\u4E60\u540E\uFF0C\u786E\u8BA4\u521B\u5EFA\u590D\u4E60\u5361\u3002ReviewCard \u4F1A\u8BB0\u5F55\u672C\u6B21\u5B66\u4E60\u65F6\u95F4\uFF0C\u5E76\u6309\u9057\u5FD8\u66F2\u7EBF\u5B89\u6392\u7B2C\u4E00\u6B21\u590D\u4E60\u3002"
@@ -559,10 +633,11 @@ var ReviewModal = class extends import_obsidian.Modal {
     this.titleEl.setText("\u590D\u4E60\u6253\u5361");
     this.modalEl.addClass("review-card-modal");
     this.contentEl.addClass("review-card-rating");
-    this.renderNoteBanner();
+    this.renderTargetBanner(card);
+    const isTopic = card.kind === "topic";
     this.contentEl.createEl("p", {
       cls: "review-card-modal-question",
-      text: "\u8FD9\u7BC7\u7B14\u8BB0\uFF0C\u4F60\u56DE\u5FC6\u5F97\u600E\u4E48\u6837\uFF1F"
+      text: isTopic ? "\u8FD9\u4E2A\u4E3B\u9898\uFF0C\u4F60\u56DE\u5FC6\u5F97\u600E\u4E48\u6837\uFF1F" : "\u8FD9\u7BC7\u7B14\u8BB0\uFF0C\u4F60\u56DE\u5FC6\u5F97\u600E\u4E48\u6837\uFF1F"
     });
     const summary = this.contentEl.createDiv({ cls: "review-card-modal-summary" });
     const statusBadge = summary.createSpan({ cls: "review-card-badge" });
@@ -587,7 +662,7 @@ var ReviewModal = class extends import_obsidian.Modal {
     } else if (dueInfo.kind === "overdue") {
       this.contentEl.createDiv({
         cls: "review-card-modal-early",
-        text: `\u8FD9\u7BC7\u7B14\u8BB0\u5DF2\u903E\u671F ${dueInfo.days} \u5929\uFF0C\u73B0\u5728\u590D\u4E60\u6B63\u5408\u9002\u3002`
+        text: `${isTopic ? "\u8FD9\u4E2A\u4E3B\u9898" : "\u8FD9\u7BC7\u7B14\u8BB0"}\u5DF2\u903E\u671F ${dueInfo.days} \u5929\uFF0C\u73B0\u5728\u590D\u4E60\u6B63\u5408\u9002\u3002`
       });
     }
     const list = this.contentEl.createDiv({ cls: "review-card-rating-list" });
@@ -621,7 +696,7 @@ var ReviewModal = class extends import_obsidian.Modal {
         text: `${dateKey(preview.next.nextReviewAt)} \u518D\u590D\u4E60`
       });
       button.addEventListener("click", () => {
-        void this.submitRating(rating, buttons);
+        void this.submitRating(getCardKey(card), rating, buttons);
       });
       buttons.push(button);
     }
@@ -638,11 +713,11 @@ var ReviewModal = class extends import_obsidian.Modal {
     }, 50);
   }
   async submitInitial(button) {
-    if (this.busy) return;
+    if (this.busy || !(this.target instanceof import_obsidian.TFile)) return;
     this.busy = true;
     button.disabled = true;
     try {
-      await this.plugin.recordStudy(this.file);
+      await this.plugin.recordStudy(this.target);
       this.close();
     } catch (error) {
       console.error("ReviewCard: \u5B66\u4E60\u6253\u5361\u5931\u8D25", error);
@@ -651,12 +726,12 @@ var ReviewModal = class extends import_obsidian.Modal {
       button.disabled = false;
     }
   }
-  async submitRating(rating, buttons) {
+  async submitRating(cardKey, rating, buttons) {
     if (this.busy) return;
     this.busy = true;
     for (const button of buttons) button.disabled = true;
     try {
-      await this.plugin.recordReview(this.file, rating);
+      await this.plugin.recordReview(cardKey, rating);
       this.close();
     } catch (error) {
       console.error("ReviewCard: \u590D\u4E60\u6253\u5361\u5931\u8D25", error);
@@ -668,14 +743,254 @@ var ReviewModal = class extends import_obsidian.Modal {
 };
 
 // src/ui/review-view.ts
+var import_obsidian3 = require("obsidian");
+
+// src/ui/topic-modal.ts
 var import_obsidian2 = require("obsidian");
+var TopicModal = class extends import_obsidian2.Modal {
+  constructor(app, plugin, editing = null) {
+    super(app);
+    this.plugin = plugin;
+    this.editing = editing;
+    this.busy = false;
+  }
+  onOpen() {
+    this.modalEl.addClass("review-card-modal", "review-card-topic-modal");
+    this.contentEl.addClass("review-card-modal-content");
+    this.render();
+  }
+  onClose() {
+    this.contentEl.empty();
+    this.contentEl.removeClass("review-card-modal-content");
+  }
+  render() {
+    var _a, _b, _c, _d, _e;
+    this.contentEl.empty();
+    const editing = this.editing !== null;
+    this.titleEl.setText(editing ? "\u91CD\u547D\u540D\u590D\u4E60\u4E3B\u9898" : "\u65B0\u5EFA\u590D\u4E60\u4E3B\u9898");
+    const banner = this.contentEl.createDiv({ cls: "review-card-modal-note" });
+    const iconEl = banner.createDiv({ cls: "review-card-modal-note-icon" });
+    (0, import_obsidian2.setIcon)(iconEl, editing ? "pencil" : "lightbulb");
+    const bannerText = banner.createDiv({ cls: "review-card-modal-note-text" });
+    bannerText.createDiv({
+      cls: "review-card-modal-note-name",
+      text: editing ? (_b = (_a = this.editing) == null ? void 0 : _a.title) != null ? _b : "" : "\u81EA\u5B9A\u4E49\u590D\u4E60\u4E3B\u9898"
+    });
+    bannerText.createDiv({
+      cls: "review-card-modal-note-path",
+      text: editing ? "\u91CD\u547D\u540D\u4E0D\u4F1A\u6539\u53D8\u590D\u4E60\u8FDB\u5EA6\u6216\u4E0B\u6B21\u65E5\u671F" : "\u4E0D\u9700\u8981\u65B0\u5EFA\u6216\u5173\u8054\u4EFB\u4F55\u7B14\u8BB0"
+    });
+    this.contentEl.createEl("p", {
+      cls: "review-card-modal-description",
+      text: editing ? "\u4FEE\u6539\u8FD9\u4E2A\u590D\u4E60\u4E3B\u9898\u7684\u663E\u793A\u540D\u79F0\u3002\u5DF2\u6709\u7684\u5B66\u4E60\u8BB0\u5F55\u3001\u95F4\u9694\u548C\u4E0B\u6B21\u590D\u4E60\u65E5\u671F\u4F1A\u5B8C\u6574\u4FDD\u7559\u3002" : "\u4E3A\u4EFB\u610F\u77E5\u8BC6\u70B9\u521B\u5EFA\u4E00\u4E2A\u590D\u4E60\u4E3B\u9898\uFF0C\u4F8B\u5982\u300CTCP \u62E5\u585E\u63A7\u5236\u300D\u3002\u6DFB\u52A0\u540E\u5B83\u4F1A\u50CF\u7B14\u8BB0\u590D\u4E60\u5361\u4E00\u6837\u6309\u9057\u5FD8\u66F2\u7EBF\u6392\u671F\u3001\u5230\u671F\u63D0\u9192\u5E76\u53C2\u4E0E\u7EDF\u8BA1\u3002"
+    });
+    const field = this.contentEl.createDiv({ cls: "review-card-topic-field" });
+    field.createEl("label", {
+      cls: "review-card-topic-field-label",
+      text: "\u4E3B\u9898\u540D\u79F0",
+      attr: { for: "review-card-topic-title-input" }
+    });
+    this.inputEl = field.createEl("input", {
+      cls: "review-card-topic-input",
+      attr: {
+        id: "review-card-topic-title-input",
+        type: "text",
+        placeholder: "\u4F8B\u5982\uFF1ATCP \u62E5\u585E\u63A7\u5236",
+        maxlength: String(MAX_TOPIC_TITLE_LENGTH),
+        autocomplete: "off",
+        spellcheck: "false"
+      }
+    });
+    this.inputEl.value = (_d = (_c = this.editing) == null ? void 0 : _c.title) != null ? _d : "";
+    this.inputEl.addEventListener("input", () => this.clearError());
+    this.inputEl.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        void this.submit();
+      }
+    });
+    this.errorEl = this.contentEl.createDiv({
+      cls: "review-card-topic-error"
+    });
+    this.errorEl.setAttribute("role", "alert");
+    if (editing) {
+      this.contentEl.createDiv({
+        cls: "review-card-topic-edit-note",
+        text: "\u53EA\u4FEE\u6539\u540D\u79F0\uFF1B\u5F53\u524D\u590D\u4E60\u8FDB\u5EA6\u548C\u7EDF\u8BA1\u8BB0\u5F55\u4E0D\u53D7\u5F71\u54CD\u3002"
+      });
+    } else {
+      const intervals = this.plugin.data.settings.intervals;
+      const firstInterval = (_e = intervals[0]) != null ? _e : 1;
+      const now = Date.now();
+      const previewBox = this.contentEl.createDiv({
+        cls: "review-card-modal-preview"
+      });
+      const intervalCol = previewBox.createDiv({
+        cls: "review-card-modal-preview-col"
+      });
+      intervalCol.createDiv({
+        cls: "review-card-modal-preview-label",
+        text: "\u9996\u6B21\u95F4\u9694"
+      });
+      intervalCol.createDiv({
+        cls: "review-card-modal-preview-value",
+        text: formatDays(firstInterval)
+      });
+      const arrow = previewBox.createDiv({
+        cls: "review-card-modal-preview-arrow",
+        text: "\u2192"
+      });
+      arrow.setAttribute("aria-hidden", "true");
+      const dateCol = previewBox.createDiv({
+        cls: "review-card-modal-preview-col"
+      });
+      dateCol.createDiv({
+        cls: "review-card-modal-preview-label",
+        text: "\u4E0B\u6B21\u590D\u4E60"
+      });
+      dateCol.createDiv({
+        cls: "review-card-modal-preview-value",
+        text: dateKey(dueDateFor(now, firstInterval))
+      });
+      this.contentEl.createDiv({
+        cls: "review-card-modal-hint",
+        text: `\u6DFB\u52A0\u5373\u89C6\u4E3A\u5B8C\u6210\u9996\u6B21\u5B66\u4E60\u6253\u5361\u3002\u4E4B\u540E\u7684\u590D\u4E60\u5E8F\u5217\uFF1A${intervals.map((days) => `${days} \u5929`).join(" \u2192 ")}\u3002`
+      });
+    }
+    const footer = this.contentEl.createDiv({ cls: "review-card-modal-footer" });
+    const cancelBtn = footer.createEl("button", {
+      cls: "review-card-modal-button",
+      text: "\u53D6\u6D88",
+      attr: { type: "button" }
+    });
+    cancelBtn.addEventListener("click", () => this.close());
+    this.confirmButton = footer.createEl("button", {
+      cls: "review-card-modal-button mod-cta",
+      text: editing ? "\u4FDD\u5B58\u540D\u79F0" : "\u6DFB\u52A0\u5230\u590D\u4E60\u8BA1\u5212",
+      attr: { type: "button" }
+    });
+    this.confirmButton.addEventListener("click", () => {
+      void this.submit();
+    });
+    window.setTimeout(() => {
+      if (!this.busy && this.inputEl.isConnected) {
+        this.inputEl.focus();
+        this.inputEl.select();
+      }
+    }, 50);
+  }
+  clearError() {
+    this.errorEl.textContent = "";
+  }
+  showError(message) {
+    this.errorEl.textContent = message;
+    this.inputEl.focus();
+  }
+  async submit() {
+    if (this.busy) return;
+    let title;
+    try {
+      title = normalizeTopicTitle(this.inputEl.value);
+    } catch (error) {
+      this.showError(
+        error instanceof Error ? error.message : "\u8BF7\u8F93\u5165\u6709\u6548\u7684\u4E3B\u9898\u540D\u79F0\u3002"
+      );
+      return;
+    }
+    this.clearError();
+    this.busy = true;
+    this.confirmButton.disabled = true;
+    try {
+      if (this.editing) {
+        await this.plugin.renameTopic(this.editing.topicId, title);
+      } else {
+        await this.plugin.recordTopicStudy(title);
+      }
+      this.close();
+    } catch (error) {
+      console.error("ReviewCard: \u4FDD\u5B58\u590D\u4E60\u4E3B\u9898\u5931\u8D25", error);
+      this.busy = false;
+      this.confirmButton.disabled = false;
+      this.showError(
+        error instanceof Error && error.message ? error.message : "\u4FDD\u5B58\u4E3B\u9898\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5\u3002"
+      );
+    }
+  }
+};
+var DeleteTopicModal = class extends import_obsidian2.Modal {
+  constructor(app, plugin, topic) {
+    super(app);
+    this.plugin = plugin;
+    this.topic = topic;
+    this.busy = false;
+  }
+  onOpen() {
+    this.modalEl.addClass("review-card-modal", "review-card-topic-delete-modal");
+    this.contentEl.addClass("review-card-modal-content");
+    this.titleEl.setText("\u79FB\u9664\u590D\u4E60\u4E3B\u9898");
+    const banner = this.contentEl.createDiv({ cls: "review-card-modal-note" });
+    const iconEl = banner.createDiv({ cls: "review-card-modal-note-icon" });
+    (0, import_obsidian2.setIcon)(iconEl, "trash-2");
+    const text = banner.createDiv({ cls: "review-card-modal-note-text" });
+    text.createDiv({
+      cls: "review-card-modal-note-name",
+      text: this.topic.title
+    });
+    text.createDiv({
+      cls: "review-card-modal-note-path",
+      text: "\u81EA\u5B9A\u4E49\u590D\u4E60\u4E3B\u9898"
+    });
+    this.contentEl.createEl("p", {
+      cls: "review-card-modal-description",
+      text: `\u786E\u5B9A\u8981\u4ECE\u590D\u4E60\u8BA1\u5212\u4E2D\u79FB\u9664\u300C${this.topic.title}\u300D\u5417\uFF1F\u8BE5\u4E3B\u9898\u7684\u5168\u90E8\u590D\u4E60\u8FDB\u5EA6\u3001\u95F4\u9694\u548C\u6253\u5361\u8BB0\u5F55\u4E5F\u4F1A\u88AB\u5220\u9664\uFF0C\u65E0\u6CD5\u6062\u590D\u3002\u8FD9\u4E0D\u4F1A\u5220\u9664\u4EFB\u4F55\u7B14\u8BB0\u6587\u4EF6\u3002`
+    });
+    const footer = this.contentEl.createDiv({ cls: "review-card-modal-footer" });
+    const cancelBtn = footer.createEl("button", {
+      cls: "review-card-modal-button",
+      text: "\u53D6\u6D88",
+      attr: { type: "button" }
+    });
+    cancelBtn.addEventListener("click", () => this.close());
+    const deleteBtn = footer.createEl("button", {
+      cls: "review-card-modal-button mod-warning",
+      text: "\u79FB\u9664\u4E3B\u9898",
+      attr: { type: "button" }
+    });
+    deleteBtn.addEventListener("click", () => {
+      void this.submit(deleteBtn);
+    });
+    window.setTimeout(() => {
+      if (!this.busy && cancelBtn.isConnected) cancelBtn.focus();
+    }, 50);
+  }
+  onClose() {
+    this.contentEl.empty();
+    this.contentEl.removeClass("review-card-modal-content");
+  }
+  async submit(button) {
+    if (this.busy) return;
+    this.busy = true;
+    button.disabled = true;
+    try {
+      await this.plugin.deleteTopic(this.topic.topicId);
+      this.close();
+    } catch (error) {
+      console.error("ReviewCard: \u5220\u9664\u590D\u4E60\u4E3B\u9898\u5931\u8D25", error);
+      new import_obsidian2.Notice("\u79FB\u9664\u590D\u4E60\u4E3B\u9898\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5\u3002");
+      this.busy = false;
+      button.disabled = false;
+    }
+  }
+};
+
+// src/ui/review-view.ts
 var REVIEW_VIEW_TYPE = "review-card-view";
 var WEEKDAY_LABELS = ["\u5468\u65E5", "\u5468\u4E00", "\u5468\u4E8C", "\u5468\u4E09", "\u5468\u56DB", "\u5468\u4E94", "\u5468\u516D"];
 function weekdayLabel(timestamp) {
   var _a;
   return (_a = WEEKDAY_LABELS[new Date(timestamp).getDay()]) != null ? _a : "";
 }
-var ReviewCardView = class extends import_obsidian2.ItemView {
+var ReviewCardView = class extends import_obsidian3.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
@@ -754,13 +1069,28 @@ var ReviewCardView = class extends import_obsidian2.ItemView {
     title.createEl("h2", { cls: "review-card-view-title", text: "\u590D\u4E60\u603B\u89C8" });
     title.createDiv({
       cls: "review-card-view-subtitle",
-      text: totalCards > 0 ? `\u5DF2\u5B66 ${totalCards} \u5F20 \xB7 \u73B0\u5728\u4E0E\u672A\u6765\u5B89\u6392` : "\u73B0\u5728\u4E0E\u672A\u6765\u8981\u590D\u4E60\u7684\u7B14\u8BB0\uFF0C\u90FD\u6C47\u603B\u5728\u8FD9\u91CC"
+      text: totalCards > 0 ? `\u5DF2\u5B66 ${totalCards} \u9879 \xB7 \u73B0\u5728\u4E0E\u672A\u6765\u5B89\u6392` : "\u73B0\u5728\u4E0E\u672A\u6765\u8981\u590D\u4E60\u7684\u5185\u5BB9\uFF0C\u90FD\u6C47\u603B\u5728\u8FD9\u91CC"
     });
-    const refreshBtn = header.createEl("button", {
+    const headerActions = header.createDiv({ cls: "review-card-header-actions" });
+    const addTopicBtn = headerActions.createEl("button", {
+      cls: "review-card-new-topic-button",
+      attr: {
+        type: "button",
+        "aria-label": "\u65B0\u5EFA\u81EA\u5B9A\u4E49\u590D\u4E60\u4E3B\u9898",
+        title: "\u65B0\u5EFA\u4E0D\u4F9D\u8D56\u7B14\u8BB0\u7684\u590D\u4E60\u4E3B\u9898"
+      }
+    });
+    const addIcon = addTopicBtn.createSpan({ cls: "review-card-new-topic-icon" });
+    (0, import_obsidian3.setIcon)(addIcon, "plus");
+    addTopicBtn.createSpan({ text: "\u65B0\u5EFA\u4E3B\u9898" });
+    addTopicBtn.addEventListener("click", () => {
+      new TopicModal(this.app, this.plugin).open();
+    });
+    const refreshBtn = headerActions.createEl("button", {
       cls: "clickable-icon review-card-icon-button",
       attr: { type: "button", "aria-label": "\u5237\u65B0\u590D\u4E60\u603B\u89C8", title: "\u5237\u65B0\u590D\u4E60\u603B\u89C8" }
     });
-    (0, import_obsidian2.setIcon)(refreshBtn, "refresh-cw");
+    (0, import_obsidian3.setIcon)(refreshBtn, "refresh-cw");
     refreshBtn.addEventListener("click", () => {
       this.render();
       void this.plugin.checkReminders();
@@ -787,27 +1117,38 @@ var ReviewCardView = class extends import_obsidian2.ItemView {
   renderDueEmpty(container, totalCards, nextCard) {
     const empty = container.createDiv({ cls: "review-card-empty" });
     const icon = empty.createDiv({ cls: "review-card-empty-icon" });
-    (0, import_obsidian2.setIcon)(icon, totalCards > 0 ? "check" : "book-open");
+    (0, import_obsidian3.setIcon)(icon, totalCards > 0 ? "check" : "book-open");
     if (totalCards === 0) {
-      empty.createDiv({ cls: "review-card-empty-title", text: "\u8FD8\u6CA1\u6709\u590D\u4E60\u5361" });
+      empty.createDiv({ cls: "review-card-empty-title", text: "\u8FD8\u6CA1\u6709\u590D\u4E60\u8BA1\u5212" });
       empty.createDiv({
         cls: "review-card-empty-desc",
-        text: "\u6253\u5F00\u4E00\u7BC7 Markdown \u7B14\u8BB0\uFF0C\u5728\u547D\u4EE4\u9762\u677F\u8FD0\u884C\u300CReviewCard\uFF1A\u5B66\u4E60\u6253\u5361 / \u590D\u4E60\u5F53\u524D\u7B14\u8BB0\u300D\uFF0C\u6216\u5728\u6587\u4EF6\u5217\u8868\u53F3\u952E\u8BE5\u7B14\u8BB0\u9009\u62E9\u300CReviewCard\uFF1A\u5B66\u4E60\u5B8C\u6210\u6253\u5361\u300D\u3002"
+        text: "\u6253\u5F00 Markdown \u7B14\u8BB0\u540E\uFF0C\u53EF\u5728\u547D\u4EE4\u9762\u677F\u8FD0\u884C\u300CReviewCard\uFF1A\u5B66\u4E60\u6253\u5361 / \u590D\u4E60\u5F53\u524D\u7B14\u8BB0\u300D\uFF0C\u6216\u5728\u6587\u4EF6\u5217\u8868\u53F3\u952E\u521B\u5EFA\uFF1B\u4E5F\u53EF\u4EE5\u70B9\u51FB\u53F3\u4E0A\u89D2\u300C\u65B0\u5EFA\u4E3B\u9898\u300D\uFF0C\u6DFB\u52A0\u4E0D\u4F9D\u8D56\u7B14\u8BB0\u7684\u81EA\u5B9A\u4E49\u4E3B\u9898\u3002"
       });
     } else if (nextCard) {
-      empty.createDiv({ cls: "review-card-empty-title", text: "\u73B0\u5728\u6CA1\u6709\u9700\u8981\u590D\u4E60\u7684\u7B14\u8BB0" });
+      empty.createDiv({ cls: "review-card-empty-title", text: "\u73B0\u5728\u6CA1\u6709\u9700\u8981\u590D\u4E60\u7684\u5185\u5BB9" });
       empty.createDiv({
         cls: "review-card-empty-desc",
         text: `\u4E0B\u4E00\u5F20\u5C06\u5728 ${dateKey(nextCard.nextReviewAt)} \u5230\u671F\u3002\u5DF2\u7ECF\u5B66\u8FC7\u7684\u7B14\u8BB0\u53EF\u4EE5\u968F\u65F6\u63D0\u524D\u590D\u4E60\u3002`
       });
     } else {
-      empty.createDiv({ cls: "review-card-empty-title", text: "\u5F53\u524D\u6CA1\u6709\u5F85\u590D\u4E60\u7684\u7B14\u8BB0" });
+      empty.createDiv({ cls: "review-card-empty-title", text: "\u5F53\u524D\u6CA1\u6709\u5F85\u590D\u4E60\u7684\u5185\u5BB9" });
     }
   }
-  renderNoteTitle(container, card) {
+  renderCardIdentity(container, card) {
     var _a;
+    if (card.kind === "topic") {
+      container.createDiv({
+        cls: "review-card-note-title review-card-topic-title",
+        text: card.title
+      });
+      container.createDiv({
+        cls: "review-card-topic-kind",
+        text: "\u81EA\u5B9A\u4E49\u4E3B\u9898"
+      });
+      return;
+    }
     const file = this.app.vault.getAbstractFileByPath(card.notePath);
-    const title = file instanceof import_obsidian2.TFile ? file.basename : (_a = card.notePath.split("/").pop()) != null ? _a : card.notePath;
+    const title = file instanceof import_obsidian3.TFile ? file.basename : (_a = card.notePath.split("/").pop()) != null ? _a : card.notePath;
     const titleBtn = container.createEl("button", {
       cls: "review-card-note-title",
       text: title,
@@ -825,7 +1166,7 @@ var ReviewCardView = class extends import_obsidian2.ItemView {
     });
     const head = item.createDiv({ cls: "review-card-item-head" });
     const titleWrap = head.createDiv({ cls: "review-card-item-title-wrap" });
-    this.renderNoteTitle(titleWrap, card);
+    this.renderCardIdentity(titleWrap, card);
     head.createSpan({
       cls: `review-card-badge review-card-badge--${dueInfo.kind}`,
       text: dueInfo.text
@@ -844,16 +1185,20 @@ var ReviewCardView = class extends import_obsidian2.ItemView {
       attr: { type: "button" }
     });
     reviewBtn.addEventListener("click", () => {
-      new ReviewModal(this.app, this.plugin, this.getFileOrNotice(card)).open();
+      new ReviewModal(this.app, this.plugin, card).open();
     });
-    const openBtn = actions.createEl("button", {
-      cls: "review-card-open-button",
-      text: "\u6253\u5F00\u7B14\u8BB0",
-      attr: { type: "button" }
-    });
-    openBtn.addEventListener("click", () => {
-      void this.openNote(card.notePath);
-    });
+    if (card.kind === "topic") {
+      this.renderTopicManageActions(actions, card);
+    } else {
+      const openBtn = actions.createEl("button", {
+        cls: "review-card-open-button",
+        text: "\u6253\u5F00\u7B14\u8BB0",
+        attr: { type: "button" }
+      });
+      openBtn.addEventListener("click", () => {
+        void this.openNote(card.notePath);
+      });
+    }
   }
   renderUpcomingCard(parent, card) {
     const item = parent.createDiv({
@@ -861,7 +1206,7 @@ var ReviewCardView = class extends import_obsidian2.ItemView {
     });
     const head = item.createDiv({ cls: "review-card-item-head" });
     const titleWrap = head.createDiv({ cls: "review-card-item-title-wrap" });
-    this.renderNoteTitle(titleWrap, card);
+    this.renderCardIdentity(titleWrap, card);
     const meta = item.createDiv({ cls: "review-card-meta" });
     meta.createSpan({ text: `\u95F4\u9694 ${formatDays(card.lastIntervalDays)}` });
     meta.createSpan({ text: `\u5DF2\u6253\u5361 ${card.reviewCount} \u6B21` });
@@ -872,7 +1217,28 @@ var ReviewCardView = class extends import_obsidian2.ItemView {
       attr: { type: "button", title: "\u63D0\u524D\u590D\u4E60\u4F1A\u4EE5\u4ECA\u5929\u4E3A\u57FA\u51C6\u91CD\u65B0\u6392\u671F" }
     });
     earlyBtn.addEventListener("click", () => {
-      new ReviewModal(this.app, this.plugin, this.getFileOrNotice(card)).open();
+      new ReviewModal(this.app, this.plugin, card).open();
+    });
+    if (card.kind === "topic") {
+      this.renderTopicManageActions(actions, card);
+    }
+  }
+  renderTopicManageActions(actions, card) {
+    const renameBtn = actions.createEl("button", {
+      cls: "review-card-open-button",
+      text: "\u91CD\u547D\u540D",
+      attr: { type: "button", title: "\u53EA\u4FEE\u6539\u4E3B\u9898\u540D\u79F0\uFF0C\u4E0D\u6539\u53D8\u590D\u4E60\u8FDB\u5EA6" }
+    });
+    renameBtn.addEventListener("click", () => {
+      new TopicModal(this.app, this.plugin, card).open();
+    });
+    const deleteBtn = actions.createEl("button", {
+      cls: "review-card-delete-button",
+      text: "\u79FB\u9664",
+      attr: { type: "button", title: "\u4ECE\u590D\u4E60\u8BA1\u5212\u4E2D\u79FB\u9664\u8FD9\u4E2A\u81EA\u5B9A\u4E49\u4E3B\u9898" }
+    });
+    deleteBtn.addEventListener("click", () => {
+      new DeleteTopicModal(this.app, this.plugin, card).open();
     });
   }
   renderHeatmap(container, now) {
@@ -903,16 +1269,10 @@ var ReviewCardView = class extends import_obsidian2.ItemView {
       text: "\u6BCF\u5929\u5B8C\u6210\u5B66\u4E60\u6216\u590D\u4E60\u6253\u5361\u540E\u8BA1\u6570"
     });
   }
-  getFileOrNotice(card) {
-    const file = this.app.vault.getAbstractFileByPath(card.notePath);
-    if (file instanceof import_obsidian2.TFile) return file;
-    new import_obsidian2.Notice("\u627E\u4E0D\u5230\u8FD9\u7BC7\u7B14\u8BB0\uFF0C\u53EF\u80FD\u5DF2\u88AB\u79FB\u52A8\u6216\u5220\u9664\u3002");
-    throw new Error(`ReviewCard: \u627E\u4E0D\u5230\u7B14\u8BB0 ${card.notePath}`);
-  }
   async openNote(path) {
     const file = this.app.vault.getAbstractFileByPath(path);
-    if (!(file instanceof import_obsidian2.TFile)) {
-      new import_obsidian2.Notice("\u627E\u4E0D\u5230\u8FD9\u7BC7\u7B14\u8BB0\uFF0C\u53EF\u80FD\u5DF2\u88AB\u79FB\u52A8\u6216\u5220\u9664\u3002");
+    if (!(file instanceof import_obsidian3.TFile)) {
+      new import_obsidian3.Notice("\u627E\u4E0D\u5230\u8FD9\u7BC7\u7B14\u8BB0\uFF0C\u53EF\u80FD\u5DF2\u88AB\u79FB\u52A8\u6216\u5220\u9664\u3002");
       this.render();
       return;
     }
@@ -922,8 +1282,8 @@ var ReviewCardView = class extends import_obsidian2.ItemView {
 };
 
 // src/ui/settings-tab.ts
-var import_obsidian3 = require("obsidian");
-var ReviewCardSettingTab = class extends import_obsidian3.PluginSettingTab {
+var import_obsidian4 = require("obsidian");
+var ReviewCardSettingTab = class extends import_obsidian4.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
@@ -937,8 +1297,8 @@ var ReviewCardSettingTab = class extends import_obsidian3.PluginSettingTab {
       cls: "review-card-settings-intro",
       text: "\u5B66\u4E60\u540E\u6253\u5361\uFF0C\u6309\u9057\u5FD8\u66F2\u7EBF\u81EA\u52A8\u5B89\u6392\u4E0B\u6B21\u590D\u4E60\uFF1B\u5230\u671F\u65F6\u5728\u5E94\u7528\u5185\u63D0\u9192\u4F60\u3002"
     });
-    new import_obsidian3.Setting(containerEl).setName("\u9057\u5FD8\u66F2\u7EBF").setHeading();
-    const intervalsSetting = new import_obsidian3.Setting(containerEl).setName("\u590D\u4E60\u95F4\u9694\u5E8F\u5217\uFF08\u5929\uFF09").setDesc(
+    new import_obsidian4.Setting(containerEl).setName("\u9057\u5FD8\u66F2\u7EBF").setHeading();
+    const intervalsSetting = new import_obsidian4.Setting(containerEl).setName("\u590D\u4E60\u95F4\u9694\u5E8F\u5217\uFF08\u5929\uFF09").setDesc(
       "\u7528\u9017\u53F7\u3001\u987F\u53F7\u6216\u7A7A\u683C\u5206\u9694\uFF0C\u5FC5\u987B\u4E3A\u4E25\u683C\u9012\u589E\u7684\u6B63\u6574\u6570\u3002\u9ED8\u8BA4 1, 3, 7, 14, 30, 60\u3002"
     );
     const previewEl = containerEl.createDiv({
@@ -978,15 +1338,15 @@ var ReviewCardSettingTab = class extends import_obsidian3.PluginSettingTab {
         this.display();
       });
     });
-    new import_obsidian3.Setting(containerEl).setName("\u5230\u671F\u63D0\u9192").setHeading();
-    new import_obsidian3.Setting(containerEl).setName("\u542F\u7528\u5230\u671F\u63D0\u9192").setDesc(
+    new import_obsidian4.Setting(containerEl).setName("\u5230\u671F\u63D0\u9192").setHeading();
+    new import_obsidian4.Setting(containerEl).setName("\u542F\u7528\u5230\u671F\u63D0\u9192").setDesc(
       "\u542F\u52A8\u540E\u68C0\u67E5\u5230\u671F\u5361\u7247\uFF0C\u5E76\u5728\u6BCF\u5929\u5230\u8FBE\u63D0\u9192\u65F6\u95F4\u540E\u5F39\u51FA\u4E00\u6B21\u5E94\u7528\u5185\u6C47\u603B\u63D0\u9192\u3002\u540E\u53F0\u6BCF\u5206\u949F\u68C0\u67E5\u3002"
     ).addToggle((toggle) => {
       toggle.setValue(settings.reminderEnabled).onChange(async (value) => {
         await this.plugin.updateSettings({ reminderEnabled: value });
       });
     });
-    new import_obsidian3.Setting(containerEl).setName("\u6BCF\u65E5\u63D0\u9192\u65F6\u95F4").setDesc("\u672C\u5730\u65F6\u95F4\uFF0C24 \u5C0F\u65F6\u5236\u3002\u5173\u95ED Obsidian \u671F\u95F4\u9519\u8FC7\u7684\u63D0\u9192\u4F1A\u5728\u4E0B\u6B21\u542F\u52A8\u540E\u8865\u53D1\u3002").addText((text) => {
+    new import_obsidian4.Setting(containerEl).setName("\u6BCF\u65E5\u63D0\u9192\u65F6\u95F4").setDesc("\u672C\u5730\u65F6\u95F4\uFF0C24 \u5C0F\u65F6\u5236\u3002\u5173\u95ED Obsidian \u671F\u95F4\u9519\u8FC7\u7684\u63D0\u9192\u4F1A\u5728\u4E0B\u6B21\u542F\u52A8\u540E\u8865\u53D1\u3002").addText((text) => {
       text.inputEl.type = "time";
       text.setValue(settings.reminderTime);
       text.onChange(async (value) => {
@@ -994,7 +1354,7 @@ var ReviewCardSettingTab = class extends import_obsidian3.PluginSettingTab {
         await this.plugin.updateSettings({ reminderTime: value });
       });
     });
-    const snoozeSetting = new import_obsidian3.Setting(containerEl).setName("\u7A0D\u540E\u63D0\u9192\u65F6\u957F").setDesc(
+    const snoozeSetting = new import_obsidian4.Setting(containerEl).setName("\u7A0D\u540E\u63D0\u9192\u65F6\u957F").setDesc(
       `\u5F53\u524D ${settings.snoozeMinutes} \u5206\u949F\u3002\u5230\u671F\u63D0\u9192\u4E2D\u70B9\u51FB\u201C\u7A0D\u540E\u63D0\u9192\u201D\u540E\uFF0C\u7ECF\u8FC7\u8FD9\u6BB5\u65F6\u95F4\u518D\u6B21\u5F39\u51FA\u3002`
     );
     snoozeSetting.addSlider((slider) => {
@@ -1005,26 +1365,26 @@ var ReviewCardSettingTab = class extends import_obsidian3.PluginSettingTab {
         );
       });
     });
-    new import_obsidian3.Setting(containerEl).setName("\u754C\u9762\u4E0E\u5165\u53E3").setHeading();
-    new import_obsidian3.Setting(containerEl).setName("\u5728\u72B6\u6001\u680F\u663E\u793A\u5F85\u590D\u4E60\u6570\u91CF").setDesc("\u70B9\u51FB\u72B6\u6001\u680F\u7684\u5F85\u590D\u4E60\u6570\u91CF\u53EF\u76F4\u63A5\u6253\u5F00\u590D\u4E60\u603B\u89C8\u3002").addToggle((toggle) => {
+    new import_obsidian4.Setting(containerEl).setName("\u754C\u9762\u4E0E\u5165\u53E3").setHeading();
+    new import_obsidian4.Setting(containerEl).setName("\u5728\u72B6\u6001\u680F\u663E\u793A\u5F85\u590D\u4E60\u6570\u91CF").setDesc("\u70B9\u51FB\u72B6\u6001\u680F\u7684\u5F85\u590D\u4E60\u6570\u91CF\u53EF\u76F4\u63A5\u6253\u5F00\u590D\u4E60\u603B\u89C8\u3002").addToggle((toggle) => {
       toggle.setValue(settings.showStatusBar).onChange(async (value) => {
         await this.plugin.updateSettings({ showStatusBar: value });
       });
     });
-    new import_obsidian3.Setting(containerEl).setName("\u590D\u4E60\u603B\u89C8").setDesc("\u5728\u53F3\u4FA7\u8FB9\u680F\u67E5\u770B\u73B0\u5728\u8981\u590D\u4E60\u3001\u903E\u671F\u3001\u672A\u6765\u5B89\u6392\u3001\u7EDF\u8BA1\u4E0E\u8FD1 8 \u5468\u6253\u5361\u70ED\u529B\u56FE\u3002").addButton((button) => {
+    new import_obsidian4.Setting(containerEl).setName("\u590D\u4E60\u603B\u89C8").setDesc("\u5728\u53F3\u4FA7\u8FB9\u680F\u67E5\u770B\u73B0\u5728\u8981\u590D\u4E60\u3001\u903E\u671F\u3001\u672A\u6765\u5B89\u6392\u3001\u7EDF\u8BA1\u4E0E\u8FD1 8 \u5468\u6253\u5361\u70ED\u529B\u56FE\u3002").addButton((button) => {
       button.setButtonText("\u6253\u5F00\u603B\u89C8").onClick(() => {
         void this.plugin.activateView();
       });
     });
-    new import_obsidian3.Setting(containerEl).setName("\u7ACB\u5373\u68C0\u67E5\u63D0\u9192").setDesc("\u6309\u5F53\u524D\u63D0\u9192\u89C4\u5219\u68C0\u67E5\u4E00\u6B21\uFF08\u540C\u4E00\u5929\u5DF2\u63D0\u9192\u8FC7\u5219\u4E0D\u4F1A\u91CD\u590D\u5F39\u51FA\uFF09\u3002").addButton((button) => {
+    new import_obsidian4.Setting(containerEl).setName("\u7ACB\u5373\u68C0\u67E5\u63D0\u9192").setDesc("\u6309\u5F53\u524D\u63D0\u9192\u89C4\u5219\u68C0\u67E5\u4E00\u6B21\uFF08\u540C\u4E00\u5929\u5DF2\u63D0\u9192\u8FC7\u5219\u4E0D\u4F1A\u91CD\u590D\u5F39\u51FA\uFF09\u3002").addButton((button) => {
       button.setButtonText("\u7ACB\u5373\u68C0\u67E5").onClick(() => {
         void this.plugin.checkReminders();
       });
     });
-    new import_obsidian3.Setting(containerEl).setName("\u6570\u636E\u4E0E\u5B58\u50A8").setHeading();
+    new import_obsidian4.Setting(containerEl).setName("\u6570\u636E\u4E0E\u5B58\u50A8").setHeading();
     const paths = Object.keys(this.plugin.data.cards);
     const liveCount = paths.filter(
-      (path) => this.app.vault.getAbstractFileByPath(path) instanceof import_obsidian3.TFile
+      (path) => this.app.vault.getAbstractFileByPath(path) instanceof import_obsidian4.TFile
     ).length;
     containerEl.createEl("p", {
       cls: "review-card-settings-data",
@@ -1043,7 +1403,7 @@ var RATING_LABELS = {
   fuzzy: "\u6A21\u7CCA",
   forgotten: "\u5FD8\u8BB0"
 };
-var ReviewCardPlugin = class extends import_obsidian4.Plugin {
+var ReviewCardPlugin = class extends import_obsidian5.Plugin {
   constructor() {
     super(...arguments);
     this.statusBarEl = null;
@@ -1090,6 +1450,13 @@ var ReviewCardPlugin = class extends import_obsidian4.Plugin {
         void this.checkReminders();
       }
     });
+    this.addCommand({
+      id: "create-review-topic",
+      name: "\u65B0\u5EFA\u81EA\u5B9A\u4E49\u590D\u4E60\u4E3B\u9898",
+      callback: () => {
+        this.openNewTopicModal();
+      }
+    });
     this.registerEvent(
       this.app.workspace.on("file-menu", (menu, file) => {
         this.handleFileMenu(menu, file);
@@ -1102,7 +1469,7 @@ var ReviewCardPlugin = class extends import_obsidian4.Plugin {
     );
     this.registerEvent(
       this.app.vault.on("delete", (file) => {
-        if (file instanceof import_obsidian4.TFile && this.data.cards[file.path]) {
+        if (file instanceof import_obsidian5.TFile && this.data.cards[file.path]) {
           this.refreshUI();
         }
       })
@@ -1119,11 +1486,12 @@ var ReviewCardPlugin = class extends import_obsidian4.Plugin {
       }, 6e4)
     );
   }
-  /** 只返回库里仍然存在的 Markdown 笔记对应的卡片，供提醒与统计使用。 */
+  /** 返回仍有效的卡片：自定义主题始终有效；笔记卡只在对应 Markdown 文件仍存在时有效。 */
   getLiveCards() {
     return Object.values(this.data.cards).filter((card) => {
+      if (card.kind === "topic") return true;
       const file = this.app.vault.getAbstractFileByPath(card.notePath);
-      return file instanceof import_obsidian4.TFile && file.extension === "md";
+      return file instanceof import_obsidian5.TFile && file.extension === "md";
     });
   }
   /** 保存设置补丁，同步更新状态栏/面板，并重新检查提醒。 */
@@ -1142,17 +1510,82 @@ var ReviewCardPlugin = class extends import_obsidian4.Plugin {
   reviewActiveNote() {
     const file = this.app.workspace.getActiveFile();
     if (!file || file.extension !== "md") {
-      new import_obsidian4.Notice("\u8BF7\u5148\u6253\u5F00\u4E00\u7BC7 Markdown \u7B14\u8BB0\uFF0C\u518D\u8FDB\u884C\u5B66\u4E60\u6253\u5361\u6216\u590D\u4E60\u3002");
+      new import_obsidian5.Notice("\u8BF7\u5148\u6253\u5F00\u4E00\u7BC7 Markdown \u7B14\u8BB0\uFF0C\u518D\u8FDB\u884C\u5B66\u4E60\u6253\u5361\u6216\u590D\u4E60\u3002");
       return;
     }
     this.openReviewModal(file);
   }
   openReviewModal(file) {
     if (file.extension !== "md") {
-      new import_obsidian4.Notice("ReviewCard \u53EA\u80FD\u4E3A Markdown \u7B14\u8BB0\u6253\u5361\u3002");
+      new import_obsidian5.Notice("ReviewCard \u53EA\u80FD\u4E3A Markdown \u7B14\u8BB0\u6253\u5361\u3002");
       return;
     }
     new ReviewModal(this.app, this, file).open();
+  }
+  /** 打开“新建自定义复习主题”弹窗；主题不会创建或修改任何笔记文件。 */
+  openNewTopicModal() {
+    new TopicModal(this.app, this).open();
+  }
+  /** 生成主题的内部唯一标识；用户只会看到主题名称。 */
+  createTopicId() {
+    let topicId;
+    do {
+      const random = Math.random().toString(36).slice(2, 10);
+      topicId = `${Date.now().toString(36)}-${random}`;
+    } while (this.data.cards[`topic:${topicId}`]);
+    return topicId;
+  }
+  /** 首次学习打卡一个自定义主题：创建主题卡、按第一间隔排期并计入今日活动。 */
+  async recordTopicStudy(title) {
+    const normalizedTitle = normalizeTopicTitle(title);
+    const now = Date.now();
+    const card = createTopicReviewCard(
+      this.createTopicId(),
+      normalizedTitle,
+      now,
+      this.data.settings.intervals
+    );
+    this.data.cards = { ...this.data.cards, [getCardKey(card)]: card };
+    this.incrementActivity(now);
+    await this.persist();
+    this.refreshUI();
+    new import_obsidian5.Notice(
+      `\u5DF2\u6DFB\u52A0\u4E3B\u9898\u300C${normalizedTitle}\u300D \xB7 \u4E0B\u6B21\u590D\u4E60 ${dateKey(card.nextReviewAt)}\uFF08${formatDays(card.lastIntervalDays)}\u540E\uFF09`
+    );
+    return card;
+  }
+  /** 只修改自定义主题的显示名称，保留全部复习进度与排期字段。 */
+  async renameTopic(topicId, title) {
+    const key = `topic:${topicId}`;
+    const current = this.data.cards[key];
+    if (!current || current.kind !== "topic") {
+      throw new Error("\u627E\u4E0D\u5230\u8FD9\u4E2A\u81EA\u5B9A\u4E49\u590D\u4E60\u4E3B\u9898\u3002");
+    }
+    const normalizedTitle = normalizeTopicTitle(title);
+    if (normalizedTitle === current.title) return current;
+    const renamed = { ...current, title: normalizedTitle };
+    this.data.cards = { ...this.data.cards, [key]: renamed };
+    await this.persist();
+    this.refreshUI();
+    new import_obsidian5.Notice(`\u5DF2\u91CD\u547D\u540D\u590D\u4E60\u4E3B\u9898\u4E3A\u300C${normalizedTitle}\u300D\u3002`);
+    return renamed;
+  }
+  /** 从复习计划中移除一个自定义主题及其进度；不会触碰笔记文件。 */
+  async deleteTopic(topicId) {
+    const key = `topic:${topicId}`;
+    const current = this.data.cards[key];
+    if (!current || current.kind !== "topic") return;
+    const nextCards = { ...this.data.cards };
+    delete nextCards[key];
+    this.data.cards = nextCards;
+    const now = Date.now();
+    if (getDueCards(this.getLiveCards(), now).length === 0) {
+      this.data.meta = { ...this.data.meta, snoozedUntil: null };
+    }
+    await this.persist();
+    this.dismissActiveReminder();
+    this.refreshUI();
+    new import_obsidian5.Notice(`\u5DF2\u4ECE\u590D\u4E60\u8BA1\u5212\u79FB\u9664\u4E3B\u9898\u300C${current.title}\u300D\u3002`);
   }
   /** 首次学习打卡：建立卡片、按序列第一项排期、记录今日活动。 */
   async recordStudy(file) {
@@ -1169,16 +1602,16 @@ var ReviewCardPlugin = class extends import_obsidian4.Plugin {
     this.incrementActivity(now);
     await this.persist();
     this.refreshUI();
-    new import_obsidian4.Notice(
+    new import_obsidian5.Notice(
       `\u5B66\u4E60\u6253\u5361\u6210\u529F \xB7 \u4E0B\u6B21\u590D\u4E60 ${dateKey(card.nextReviewAt)}\uFF08${formatDays(card.lastIntervalDays)}\u540E\uFF09`
     );
     return card;
   }
-  /** 复习打卡：按用户评分更新卡片，再持久化并刷新所有界面。 */
-  async recordReview(file, rating) {
-    const current = this.data.cards[file.path];
+  /** 复习打卡：按卡片键（笔记路径或 topic:<id>）和用户评分更新卡片，再持久化并刷新界面。 */
+  async recordReview(cardKey, rating) {
+    const current = this.data.cards[cardKey];
     if (!current) {
-      throw new Error(`ReviewCard: \u7B14\u8BB0\u8FD8\u6CA1\u6709\u590D\u4E60\u5361 ${file.path}`);
+      throw new Error(`ReviewCard: \u627E\u4E0D\u5230\u590D\u4E60\u5361 ${cardKey}`);
     }
     const now = Date.now();
     const next = reviewCard(
@@ -1187,7 +1620,7 @@ var ReviewCardPlugin = class extends import_obsidian4.Plugin {
       now,
       this.data.settings.intervals
     );
-    this.data.cards = { ...this.data.cards, [file.path]: next };
+    this.data.cards = { ...this.data.cards, [cardKey]: next };
     this.incrementActivity(now);
     if (getDueCards(this.getLiveCards(), now).length === 0) {
       this.data.meta = { ...this.data.meta, snoozedUntil: null };
@@ -1195,7 +1628,7 @@ var ReviewCardPlugin = class extends import_obsidian4.Plugin {
     await this.persist();
     this.dismissActiveReminder();
     this.refreshUI();
-    new import_obsidian4.Notice(
+    new import_obsidian5.Notice(
       `\u5DF2\u8BB0\u5F55\u300C${RATING_LABELS[rating]}\u300D \xB7 \u4E0B\u6B21\u590D\u4E60 ${dateKey(next.nextReviewAt)}\uFF08${formatDays(next.lastIntervalDays)}\u540E\uFF09`
     );
     return next;
@@ -1241,7 +1674,7 @@ var ReviewCardPlugin = class extends import_obsidian4.Plugin {
       snoozedUntil: Date.now() + minutes * 6e4
     };
     await this.persist();
-    new import_obsidian4.Notice(`\u5DF2\u8BBE\u7F6E\u7A0D\u540E\u63D0\u9192\uFF1A${minutes} \u5206\u949F\u540E\u518D\u63D0\u9192\u3002`);
+    new import_obsidian5.Notice(`\u5DF2\u8BBE\u7F6E\u7A0D\u540E\u63D0\u9192\uFF1A${minutes} \u5206\u949F\u540E\u518D\u63D0\u9192\u3002`);
   }
   /** 在右侧边栏打开（或切回）复习总览：现在要复习的内容与未来安排。 */
   async activateView() {
@@ -1250,7 +1683,7 @@ var ReviewCardPlugin = class extends import_obsidian4.Plugin {
     if (!leaf) {
       const rightLeaf = workspace.getRightLeaf(false);
       if (!rightLeaf) {
-        new import_obsidian4.Notice("\u65E0\u6CD5\u6253\u5F00\u53F3\u4FA7\u8FB9\u680F\uFF0C\u8BF7\u68C0\u67E5\u5F53\u524D\u5DE5\u4F5C\u533A\u5E03\u5C40\u3002");
+        new import_obsidian5.Notice("\u65E0\u6CD5\u6253\u5F00\u53F3\u4FA7\u8FB9\u680F\uFF0C\u8BF7\u68C0\u67E5\u5F53\u524D\u5DE5\u4F5C\u533A\u5E03\u5C40\u3002");
         return;
       }
       await rightLeaf.setViewState({ type: REVIEW_VIEW_TYPE, active: true });
@@ -1280,7 +1713,7 @@ var ReviewCardPlugin = class extends import_obsidian4.Plugin {
     );
     this.statusBarEl.setAttribute(
       "aria-label",
-      stats.dueCount > 0 ? `ReviewCard\uFF1A${stats.dueCount} \u7BC7\u5F85\u590D\u4E60\uFF0C\u70B9\u51FB\u6253\u5F00\u5217\u8868` : "ReviewCard\uFF1A\u5F53\u524D\u6CA1\u6709\u5230\u671F\u7B14\u8BB0\uFF0C\u70B9\u51FB\u6253\u5F00\u5217\u8868"
+      stats.dueCount > 0 ? `ReviewCard\uFF1A${stats.dueCount} \u9879\u5F85\u590D\u4E60\uFF0C\u70B9\u51FB\u6253\u5F00\u5217\u8868` : "ReviewCard\uFF1A\u5F53\u524D\u6CA1\u6709\u5230\u671F\u590D\u4E60\u5185\u5BB9\uFF0C\u70B9\u51FB\u6253\u5F00\u5217\u8868"
     );
     this.statusBarEl.setAttribute("title", "\u70B9\u51FB\u6253\u5F00 ReviewCard \u590D\u4E60\u603B\u89C8");
     this.statusBarEl.classList.toggle(
@@ -1305,7 +1738,7 @@ var ReviewCardPlugin = class extends import_obsidian4.Plugin {
       await this.saveData(this.data);
     } catch (error) {
       console.error("ReviewCard: \u4FDD\u5B58\u6570\u636E\u5931\u8D25", error);
-      new import_obsidian4.Notice("ReviewCard \u4FDD\u5B58\u6570\u636E\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u78C1\u76D8\u7A7A\u95F4\u548C\u6587\u4EF6\u5939\u6743\u9650\u3002");
+      new import_obsidian5.Notice("ReviewCard \u4FDD\u5B58\u6570\u636E\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u78C1\u76D8\u7A7A\u95F4\u548C\u6587\u4EF6\u5939\u6743\u9650\u3002");
       throw error;
     }
   }
@@ -1318,7 +1751,7 @@ var ReviewCardPlugin = class extends import_obsidian4.Plugin {
       (max, card) => Math.max(max, getOverdueDays(card.nextReviewAt, now)),
       0
     );
-    const summary = overdueCount > 0 ? `${due.length} \u7BC7\u7B14\u8BB0\u5230\u671F\u9700\u8981\u590D\u4E60\uFF0C\u5176\u4E2D ${overdueCount} \u7BC7\u5DF2\u903E\u671F\uFF08\u6700\u4E45 ${maxOverdue} \u5929\uFF09\u3002` : `\u4ECA\u5929\u6709 ${due.length} \u7BC7\u7B14\u8BB0\u5230\u671F\uFF0C\u8BB0\u5F97\u6765\u590D\u4E60\u6253\u5361\u3002`;
+    const summary = overdueCount > 0 ? `${due.length} \u9879\u590D\u4E60\u5185\u5BB9\u5230\u671F\u9700\u8981\u590D\u4E60\uFF0C\u5176\u4E2D ${overdueCount} \u9879\u5DF2\u903E\u671F\uFF08\u6700\u4E45 ${maxOverdue} \u5929\uFF09\u3002` : `\u4ECA\u5929\u6709 ${due.length} \u9879\u590D\u4E60\u5185\u5BB9\u5230\u671F\uFF0C\u8BB0\u5F97\u6765\u590D\u4E60\u6253\u5361\u3002`;
     const fragment = createFragment();
     const box = activeDocument.createDiv({ cls: "review-card-notice" });
     const message = activeDocument.createDiv({ cls: "review-card-notice-message" });
@@ -1347,7 +1780,7 @@ var ReviewCardPlugin = class extends import_obsidian4.Plugin {
     box.append(message, actions);
     fragment.append(box);
     (_a = this.activeReminderNotice) == null ? void 0 : _a.hide();
-    notice = new import_obsidian4.Notice(fragment, 2e4);
+    notice = new import_obsidian5.Notice(fragment, 2e4);
     this.activeReminderNotice = notice;
   }
   dismissActiveReminder() {
@@ -1356,7 +1789,7 @@ var ReviewCardPlugin = class extends import_obsidian4.Plugin {
     this.activeReminderNotice = null;
   }
   handleFileMenu(menu, file) {
-    if (!(file instanceof import_obsidian4.TFile) || file.extension !== "md") return;
+    if (!(file instanceof import_obsidian5.TFile) || file.extension !== "md") return;
     menu.addItem((item) => {
       const hasCard = Boolean(this.data.cards[file.path]);
       item.setTitle(hasCard ? "ReviewCard\uFF1A\u590D\u4E60\u8FD9\u7BC7\u7B14\u8BB0" : "ReviewCard\uFF1A\u5B66\u4E60\u5B8C\u6210\u6253\u5361").setIcon("calendar-check").onClick(() => {
@@ -1366,17 +1799,17 @@ var ReviewCardPlugin = class extends import_obsidian4.Plugin {
   }
   async handleRename(file, oldPath) {
     let nextCards = null;
-    if (file instanceof import_obsidian4.TFile) {
+    if (file instanceof import_obsidian5.TFile) {
       const card = this.data.cards[oldPath];
-      if (card && oldPath !== file.path) {
+      if (card && card.kind === "note" && oldPath !== file.path) {
         nextCards = { ...this.data.cards };
         delete nextCards[oldPath];
         nextCards[file.path] = { ...card, notePath: file.path };
       }
-    } else if (file instanceof import_obsidian4.TFolder) {
+    } else if (file instanceof import_obsidian5.TFolder) {
       const prefix = `${oldPath}/`;
       for (const [path, card] of Object.entries(this.data.cards)) {
-        if (!path.startsWith(prefix)) continue;
+        if (card.kind !== "note" || !path.startsWith(prefix)) continue;
         nextCards != null ? nextCards : nextCards = { ...this.data.cards };
         const newPath = `${file.path}/${path.slice(prefix.length)}`;
         delete nextCards[path];

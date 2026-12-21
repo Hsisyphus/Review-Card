@@ -1,24 +1,25 @@
 # ReviewCard
 
-**ReviewCard is a local-first, spaced-repetition review planner for Obsidian notes.** Check in after studying a note, then rate each review as Remembered, Fuzzy, or Forgotten. ReviewCard schedules the next review with a configurable forgetting curve, sends in-app due reminders, and opens a Review Overview showing what is due now and what is coming up.
+**ReviewCard is a local-first, spaced-repetition review planner for Obsidian notes and custom study topics.** Check in after studying a note, or create a standalone custom topic that needs no note file. Rate each review as Remembered, Fuzzy, or Forgotten; ReviewCard schedules the next review with a configurable forgetting curve, sends in-app due reminders, and opens a Review Overview showing what is due now and what is coming up.
 
 ## Features
 
 - **Review Overview**: click the calendar-check ribbon icon on the far-left toolbar (or run "ReviewCard: Open review overview") to open the right sidebar. "Due now" lists overdue and today's cards; "Upcoming reviews" groups future cards by due date and shows relative days, weekday, and card count.
 - **Study check-in**: run "ReviewCard: Check in / review current note" for the active Markdown note, use the file context menu, or use the buttons inside the Review Overview.
+- **Custom review topics**: click "New topic" in the Review Overview header or run "ReviewCard: Create custom review topic". A topic is stored only in plugin data and does not need or create any note file. It shares the same intervals, ratings, reminders, due/upcoming schedule, statistics, and heatmap as note cards. Topics can be reviewed early, renamed without losing progress, or removed with confirmation.
 - **Flexible forgetting curve**: default intervals are 1, 3, 7, 14, 30, and 60 days; settings accept any strictly increasing positive integer sequence.
 - **Three recall ratings**: Remembered advances one interval, Fuzzy keeps the current interval, and Forgotten resets to the first interval.
 - **Due reminders and snooze**: an in-app daily summary notice after 08:00 local time by default, a background check every minute, a snooze action (60 minutes by default), and a status-bar due counter.
 - **Statistics**: due count, overdue count, current streak, check-ins today, upcoming schedule, and an eight-week activity heatmap.
 - **Local-only data**: review records live in the plugin's `data.json` inside the vault; note bodies and frontmatter are not modified. No network requests, no telemetry, no account, no third-party runtime dependency.
 
-**Keywords / search tags**: Obsidian plugin, spaced repetition, flashcards, active recall, forgetting curve, review planner, study planner, note review, study reminders, memory, learning, Simplified Chinese UI.
+**Keywords / search tags**: Obsidian plugin, spaced repetition, flashcards, active recall, forgetting curve, review planner, study planner, custom topics, topic review, study topics, note review, study reminders, memory, learning, Simplified Chinese UI.
 
 ## 中文说明
 
-**ReviewCard** 是一个本地优先的 Obsidian 插件：学完一篇笔记后打卡，插件按遗忘曲线安排下次复习，到期时在应用内提醒，并在右侧边栏的「复习总览」里展示现在与未来需要复习的笔记。
+**ReviewCard** 是一个本地优先的 Obsidian 插件：学完一篇笔记后打卡，插件按遗忘曲线安排下次复习；也可以新建不依赖笔记文件的自定义复习主题。到期时在应用内提醒，并在右侧边栏的「复习总览」里展示现在与未来需要复习的内容。
 
-- 版本：`1.1.3`　插件 ID：`review-card`　作者：`Hsisyphus`　许可证：MIT
+- 版本：`1.2.0`　插件 ID：`review-card`　作者：`Hsisyphus`　许可证：MIT
 - 最低 Obsidian：`1.7.2`；`isDesktopOnly: false`
 - 仓库：<https://github.com/Hsisyphus/Review-Card>
 - 实机验证：Windows 桌面端 Obsidian `1.15.1` + Blue Topaz 主题；移动端尚未实机验证
@@ -29,6 +30,7 @@
 
 - **复习总览**：点击最左侧功能区的**日历勾图标**（或命令「ReviewCard：打开复习总览」、点击状态栏文字）直接在右侧边栏打开。视图上半部是「现在要复习」的到期/逾期卡片，下半部按日期分组展示「未来复习安排」。
 - **学习打卡**：打开任意 Markdown 笔记，在命令面板运行「ReviewCard：学习打卡 / 复习当前笔记」。也可以在文件列表右键笔记，或在复习总览里点「提前复习」。**左侧功能区图标只负责打开总览，不会给当前笔记打卡。**
+- **自定义复习主题**：点击「复习总览」右上角的「＋ 新建主题」，或在命令面板运行「ReviewCard：新建自定义复习主题」。只需输入主题名称（最多 120 字符），不需要新建或关联任何笔记文件；添加时即按首次学习打卡排期（默认 1 天后）。主题与笔记共用全部间隔、三档评分、提醒、未来安排、统计与热力图；可在主题卡片上「提前复习」「重命名」或确认后「移除」，重命名不改变复习进度。
 - **遗忘曲线排期**：默认间隔 `1 → 3 → 7 → 14 → 30 → 60` 天，可在设置页修改为任意严格递增的正整数序列。
 - **三档自评**：复习时选择「记得 / 模糊 / 忘记」，每档都会在弹窗中先展示真实的下一间隔与下次日期，再写入数据。
 - **到期提醒**：默认每天 `08:00` 后弹出一次应用内汇总提醒（当天启动较晚则启动后补发），后台每分钟检查一次；提醒可「稍后 60 分钟」。
@@ -231,13 +233,14 @@ Review-Card/
 │   │   └── settings.ts         # 默认设置、间隔校验与解析
 │   ├── data/normalize.ts       # loadData 未知数据规整/容错
 │   └── ui/
-│       ├── review-view.ts      # 右侧「复习总览」ItemView
-│       ├── review-modal.ts     # 首次打卡 / 复习评分 Modal
+│       ├── review-view.ts      # 右侧「复习总览」ItemView（笔记 + 自定义主题）
+│       ├── review-modal.ts     # 首次打卡 / 通用复习评分 Modal
+│       ├── topic-modal.ts      # 新建/重命名自定义主题与移除确认
 │       └── settings-tab.ts     # 中文设置页
-└── tests/                      # Vitest 纯逻辑测试（5 文件 47 项）
-    ├── scheduler.test.ts (11)   settings.test.ts (17)
-    ├── reminder.test.ts (5)     stats.test.ts (9)
-    └── normalize.test.ts (5)
+└── tests/                      # Vitest 纯逻辑测试（5 文件 55 项）
+    ├── scheduler.test.ts (15)   settings.test.ts (17)
+    ├── reminder.test.ts (5)     stats.test.ts (11)
+    └── normalize.test.ts (7)
 ```
 
 **核心调度逻辑与 UI 分离**：`src/core` 全部是纯函数，不导入 `obsidian`，不读取系统时间（`now` 由参数注入）。要改间隔规律只需改 `src/core/scheduler.ts` 或设置项；要更换存储/UI 不用动调度。
@@ -246,19 +249,20 @@ Review-Card/
 
 ```powershell
 npm ci
-npm test             # vitest run：47 项测试
+npm test             # vitest run：55 项测试
 npm run typecheck    # tsc --noEmit
 npm run lint         # 官方 eslint-plugin-obsidianmd 检查
 npm run build        # typecheck + 生产构建 main.js
 npm run dev          # 监听 src/ 重新构建（开发用）
 ```
 
-自动化测试覆盖：首次学习排期（次日零点、跨年、闰日）；记得逐档推进到最长档并保持；模糊保持当前档；忘记重置并累计次数；纯函数不可变；自定义序列与越界下标；设置输入解析边界；提醒每日一次/跨日/稍后到期补发；逾期与未来描述；未来按本地日期分组；连续打卡、热力图与统计；`normalizePluginData` 容错。
+自动化测试覆盖：首次学习排期（次日零点、跨年、闰日）；记得逐档推进到最长档并保持；模糊保持当前档；忘记重置并累计次数；纯函数不可变；自定义序列与越界下标；自定义主题创建、名称规则、主题与笔记共用评分、主题身份在预览/复习后保留、混合队列统计；设置输入解析边界；提醒每日一次/跨日/稍后到期补发；逾期与未来描述；未来按本地日期分组；连续打卡、热力图与统计；`normalizePluginData` 容错与 schema v1 → v2 兼容迁移。
 
-实机验收（Windows Obsidian 1.15.1 + Blue Topaz，临时测试笔记/数据，验收后已清理）覆盖：首次打卡与排期、重启持久化、到期提醒、稍后提醒及到点再弹、记得/模糊/忘记评分与字段、设置页修改间隔并恢复、删除/重命名、以及 **1.1.0 功能区按钮打开复习总览而不打卡**。点击按钮后确认未生成 `data.json`、当前笔记未被加入复习计划；带临时数据的总览同时显示「现在要复习」、按日期分组的「未来复习安排」及统计/热力图。
+实机验收（Windows Obsidian 1.15.1 + Blue Topaz，使用合成测试笔记/数据，验收后已清理）覆盖：首次打卡与排期、重启持久化、到期提醒、稍后提醒及到点再弹、记得/模糊/忘记评分与字段、设置页修改间隔并恢复、删除/重命名、以及 **1.1.0 功能区按钮打开复习总览而不打卡**。**1.2.0 实机验证**：命令面板与总览头部均可新建自定义主题；空名称提示「主题名称不能为空」；创建后显示在「未来复习安排」并带「自定义主题」标识；「提前复习」弹窗显示主题名称，选择「记得」后由间隔 1 天 → 3 天、打卡 1 → 2 次、下次日期为 2026-12-24；「重命名」后新名称生效且间隔/打卡次数/下次日期不变；「移除」有二次确认且移除后只保留原笔记卡。测试前真实 `data.json` 的 SHA-256 在恢复后完全一致，未改笔记正文。
 
 ### 已知边界
 
+- 自定义主题只保存名称、排期与复习统计，不保存主题正文；需要正文的内容请继续使用 Markdown 笔记卡。
 - 不提供手动改下次复习日期、暂停卡片、导入/导出界面（可备份 `data.json`）；评分自动排期覆盖核心需求。
 - 提醒是 Obsidian 内 Notice + 状态栏 + 侧边栏；Obsidian 未运行时不会弹系统级通知，也没有邮箱/移动推送。
 - 移动端 `isDesktopOnly: false`，不依赖 Node/Electron；状态栏在移动端可能不显示。移动端未实机验证。
@@ -267,6 +271,7 @@ npm run dev          # 监听 src/ 重新构建（开发用）
 
 ### 更新记录
 
+- **1.2.0**：新增不依赖笔记文件的自定义复习主题。可在总览头部「新建主题」或命令面板创建，主题共享遗忘曲线、提醒、统计与热力图；支持提前复习、重命名、确认移除。数据 schema 升级为 2，自动兼容旧版仅笔记卡片数据。
 - **1.1.3**：同步已上架状态的 README 到发布 tag，使社区目录详情页显示最新安装指引；无功能变更。
 - **1.1.2**：将最低 Obsidian 版本提升为 `1.7.2`，与实现使用的 `Workspace.revealLeaf` API 的最低版本一致；包含 1.1.1 的英文 README 与 CSS 兼容性修正，作为社区目录提交版本。
 - **1.1.1**：补充公开英文 README、优化社区目录搜索描述与分类标签；修复 `column-gap` 的 Obsidian 兼容性提示。
